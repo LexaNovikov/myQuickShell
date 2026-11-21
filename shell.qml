@@ -1084,7 +1084,7 @@ ShellRoot {
             }
 
             function revealSystemOsd(kind, title, value, muted) {
-                if (notificationVisible || notificationReplyOpen || expanded) return
+                if (notificationVisible || notificationReplyOpen || expanded || controlCenter.isOpen) return
                 systemOsdKind = kind
                 systemOsdTitle = title
                 systemOsdValue = Math.max(0, Math.min(100, Math.round(value)))
@@ -1109,7 +1109,7 @@ ShellRoot {
             }
 
             function revealKeyboardLayout(layoutName) {
-                if (notificationVisible || notificationReplyOpen || expanded) return
+                if (notificationVisible || notificationReplyOpen || expanded || controlCenter.isOpen) return
                 let normalized = (layoutName || "Unknown").trim()
                 systemOsdKind = "language"
                 systemOsdTitle = "Language"
@@ -2944,6 +2944,7 @@ ShellRoot {
 
             onIsOpenChanged: {
                 if (isOpen) {
+                    island.hideSystemOsd()
                     refreshSystemPanels()
                 } else {
                     audioDeviceSelectionRelease.stop()
