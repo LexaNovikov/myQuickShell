@@ -19,6 +19,9 @@ fi
 
 install_greeter_ui() {
     install -d -m 755 "$target_dir"
+    if [[ -f "$source_dir/assets/wallpaper.jpg" ]]; then
+        install -Dm644 "$source_dir/assets/wallpaper.jpg" "$target_dir/assets/wallpaper.jpg"
+    fi
     install -m 644 "$source_dir/shell.qml" "$target_dir/shell.qml"
     install -m 755 "$source_dir/session-manager.sh" "$target_dir/session-manager.sh"
 }

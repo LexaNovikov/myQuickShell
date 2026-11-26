@@ -273,8 +273,17 @@ ShellRoot {
 
             Canvas {
                 id: backgroundCanvas
+
                 anchors.fill: parent
                 opacity: 0
+
+                Image {
+                    anchors.fill: parent
+                    source: Quickshell.shellPath("assets/wallpaper.jpg")
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: status === Image.Ready
+                }
 
                 NumberAnimation on opacity {
                     from: 0

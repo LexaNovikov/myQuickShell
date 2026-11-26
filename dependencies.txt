@@ -9,6 +9,7 @@ bluez
 bluez-utils
 brightnessctl
 pipewire
+sound-theme-freedesktop
 pipewire-pulse
 wireplumber
 libpulse
@@ -18,5 +19,8 @@ curl
 fontconfig
 noto-fonts-emoji
 wtype
+wf-recorder
+slurp
+libnotify
 systemd
 fprintd
