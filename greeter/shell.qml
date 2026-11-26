@@ -27,6 +27,17 @@ ShellRoot {
     property var selectedSession: ({ kind: "wayland", id: "niri", name: "Niri", desktopNames: "niri" })
     property var launchSession: null
     property bool sessionMenuOpen: false
+    readonly property url sharedWallpaperSource: {
+        const uid = Greetd.available ? wallpaperAccountFile.text().trim()
+            : Quickshell.env("QS_GREETER_PREVIEW_UID")
+        return /^[0-9]+$/.test(uid || "") ? "file:///var/lib/quickshell-greeter-wallpapers/" + uid + "/wallpaper" : ""
+    }
+
+    FileView {
+        id: wallpaperAccountFile
+        path: Quickshell.shellPath("wallpaper-user-id")
+        printErrors: false
+    }
 
     function startFingerprintAuthentication() {
         if (!Greetd.available || Greetd.state !== GreetdState.Inactive) return
@@ -280,6 +291,15 @@ ShellRoot {
                 Image {
                     anchors.fill: parent
                     source: Quickshell.shellPath("assets/wallpaper.jpg")
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: status === Image.Ready && sharedWallpaper.status !== Image.Ready
+                }
+
+                Image {
+                    id: sharedWallpaper
+                    anchors.fill: parent
+                    source: greeterRoot.sharedWallpaperSource
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     visible: status === Image.Ready

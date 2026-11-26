@@ -7,9 +7,10 @@ project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source_dir="$project_dir/greeter"
 target_dir="/etc/greetd/quickshell-greeter"
 backup_dir="/etc/greetd/quickshell-backup"
+wallpaper_dir="/var/lib/quickshell-greeter-wallpapers"
 
 if [[ "$action" == "preview" ]]; then
-    exec qs --path "$source_dir" --no-duplicate
+    exec env QS_GREETER_PREVIEW_UID="$UID" qs --path "$source_dir" --no-duplicate
 fi
 
 if [[ $EUID -ne 0 ]]; then
@@ -26,12 +27,29 @@ install_greeter_ui() {
     install -m 755 "$source_dir/session-manager.sh" "$target_dir/session-manager.sh"
 }
 
+install_wallpaper_directory() {
+    local login_uid greeter_group
+    login_uid="$(id -u -- "$1")"
+    greeter_group="$(id -gn greeter)"
+    if [[ "$login_uid" == 0 || "$login_uid" == "$(id -u greeter)" ]]; then
+        echo "Choose a desktop account for wallpaper synchronization." >&2
+        return 2
+    fi
+
+    install -d -m 755 "$wallpaper_dir"
+    install -d -m 2750 -o "$login_uid" -g "$greeter_group" "$wallpaper_dir/$login_uid"
+    printf '%s\n' "$login_uid" > "$target_dir/wallpaper-user-id"
+    chmod 644 "$target_dir/wallpaper-user-id"
+}
+
 case "$action" in
     update-ui)
         if [[ ! -f "$target_dir/shell.qml" ]]; then
             echo "Quickshell greeter is not installed in $target_dir" >&2
             exit 2
         fi
+        login_user="$(cat "$target_dir/default-user")"
+        install_wallpaper_directory "$login_user"
         install_greeter_ui
         echo "Greeter interface and session selector updated; they will apply at the next login."
         ;;
@@ -80,6 +98,7 @@ case "$action" in
         fi
 
         install_greeter_ui
+        install_wallpaper_directory "$login_user"
         printf '%s\n' "$login_user" > "$target_dir/default-user"
         chmod 644 "$target_dir/default-user"
 

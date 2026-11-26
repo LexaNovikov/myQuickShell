@@ -20,6 +20,16 @@ ShellRoot {
     property bool unlocking: false
     property int authenticationGeneration: 0
     property int exitAnimationGeneration: 0
+    readonly property url wallpaperSource: {
+        try {
+            const wallpaper = JSON.parse(personalizationFile.text() || "{}").wallpaper
+            if (typeof wallpaper === "string" && wallpaper.startsWith("/"))
+                return "file://" + wallpaper.split("/").map(encodeURIComponent).join("/")
+        } catch (error) {
+            // Fall back to the default wallpaper if the settings cannot be read.
+        }
+        return Qt.resolvedUrl("../greeter/assets/wallpaper.jpg")
+    }
 
     function handleRequest(contents) {
         let lines = (contents || "").trim().split("\n")
@@ -92,6 +102,12 @@ ShellRoot {
     SystemClock {
         id: clock
         precision: SystemClock.Seconds
+    }
+
+    FileView {
+        id: personalizationFile
+        path: Quickshell.shellPath("../personalization.json")
+        printErrors: false
     }
 
     FileView {
@@ -249,6 +265,14 @@ ShellRoot {
                     id: backgroundCanvas
                     anchors.fill: parent
                     opacity: 0
+
+                    Image {
+                        anchors.fill: parent
+                        source: lockRoot.wallpaperSource
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        visible: status === Image.Ready
+                    }
 
                     NumberAnimation on opacity {
                         from: 0

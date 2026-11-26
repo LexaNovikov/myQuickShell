@@ -26,6 +26,18 @@ wallpaper_dir() {
     printf '%s\n' "$pictures_dir/wallpaper"
 }
 
+sync_greeter_wallpaper() (
+    local source="$1" shared_dir="/var/lib/quickshell-greeter-wallpapers/$UID"
+    [[ -d "$shared_dir" ]] || return 0
+
+    local temporary_wallpaper
+    temporary_wallpaper="$(mktemp -- "$shared_dir/.wallpaper.XXXXXX")" || return 1
+    trap 'rm -f -- "$temporary_wallpaper"' EXIT
+    cat -- "$source" > "$temporary_wallpaper" &&
+        chmod 640 "$temporary_wallpaper" &&
+        mv -fT -- "$temporary_wallpaper" "$shared_dir/wallpaper"
+)
+
 command_name="${1:-list}"
 directory="$(wallpaper_dir)"
 
@@ -96,6 +108,9 @@ case "$command_name" in
             exit 1
         fi
         awww "${image_command[@]}"
+        if ! sync_greeter_wallpaper "$resolved_wallpaper"; then
+            printf 'Could not update the wallpaper for the login screen\n' >&2
+        fi
         ;;
     *)
         printf 'Usage: %s {directory|list|accent PATH|set PATH [OUTPUT]}\n' "$0" >&2
