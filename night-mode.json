@@ -1,7 +1,7 @@
 {
   "forced": true,
   "schedule": true,
-  "temperature": 5000,
+  "temperature": 5400,
   "from": "18:00:00",
   "to": "02:55:00"
 }
