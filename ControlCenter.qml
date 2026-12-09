@@ -125,7 +125,7 @@ Rectangle {
     readonly property int bluetoothSavedBlockHeight: Math.min(170, 43 + Math.max(1, bluetoothSavedDevices.length) * 28)
     readonly property int bluetoothNewBlockHeight: Math.min(190, 43 + Math.max(1, bluetoothNewDevices.length) * 28)
     readonly property int bluetoothMenuHeight: 32 + 52 + 8 + bluetoothSavedBlockHeight + 8 + bluetoothNewBlockHeight
-    readonly property int nightModeMenuHeight: 210
+    readonly property int nightModeMenuHeight: 32 + nightModeMenu.implicitHeight
     readonly property int powerMenuHeight: 368
     readonly property int personalizationMenuHeight: customAccentOpen ? 600 : 544
     property var wallpapers: []
@@ -770,7 +770,6 @@ Rectangle {
 
     onIsOpenChanged: {
         if (isOpen) {
-            centerIsland.hideSystemOsd()
             refreshSystemPanels()
         } else {
             notificationMenuOpen = false
@@ -2394,16 +2393,20 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 16
         visible: controlCenter.isOpen && controlCenter.notificationMenuOpen
-        onVisibleChanged: if (!visible) expanded = false
+        onVisibleChanged: expanded = visible
         entries: themeRoot.notificationHistory
+        resolveSource: entry => themeRoot.notificationSource(entry.desktopEntry, entry.app)
         accentColor: themeRoot.accentColor
         cardColor: themeRoot.panelCardColor
         doNotDisturb: themeRoot.doNotDisturb
         onBackRequested: controlCenter.notificationMenuOpen = false
         onToggleExpandedRequested: expanded = !expanded
+        onSourceRequested: source => {
+            controlCenter.isOpen = false
+            themeRoot.openNotificationSource(source)
+        }
         onClearRequested: {
             themeRoot.clearNotificationHistory()
-            expanded = false
         }
         onDoNotDisturbToggleRequested: {
             themeRoot.doNotDisturb = !themeRoot.doNotDisturb
@@ -3442,161 +3445,263 @@ Rectangle {
         }
     }
 
-    Rectangle {
+    Column {
         id: nightModeMenu
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: 16
+        spacing: 8
         visible: controlCenter.nightModeMenuOpen
-        color: themeRoot.panelCardColor
-        radius: 28
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: controlCenter.nightModeMenuOpen = false
-        }
+        Rectangle {
+            width: parent.width; height: 52; radius: 26
+            color: themeRoot.panelCardColor
 
-        Text {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 13 }
-            text: "Warmness: " + controlCenter.nightModeTemperature
-            color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16
-        }
-
-        Slider {
-            id: nightWarmthSlider
-            property bool keepsPanelOpen: hovered || pressed
-            hoverEnabled: true
-            anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 46; leftMargin: 6; rightMargin: 6 }
-            height: 44
-            from: 3000; to: 6500; stepSize: 100
-            value: controlCenter.nightModeTemperature
-            onKeepsPanelOpenChanged: controlCenter.holdPanelOpen(keepsPanelOpen)
-            Component.onDestruction: {
-                if (keepsPanelOpen) controlCenter.holdPanelOpen(false)
+            BackButton {
+                anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                color: themeRoot.accentColor
+                onClicked: controlCenter.nightModeMenuOpen = false
             }
 
-            background: Rectangle {
-                x: nightWarmthSlider.leftPadding
-                y: nightWarmthSlider.topPadding + nightWarmthSlider.availableHeight / 2 - height / 2
-                width: nightWarmthSlider.availableWidth; height: 44; radius: 22
-                color: themeRoot.panelCardColor
-                clip: true
-
-                Rectangle {
-                    width: nightWarmthSlider.visualPosition * (nightWarmthSlider.availableWidth - nightWarmthSlider.handle.width)
-                           + nightWarmthSlider.handle.width / 2
-                    height: parent.height
-                    radius: 0
-                    topLeftRadius: parent.radius
-                    bottomLeftRadius: parent.radius
-                    color: themeRoot.accentColor
-                }
-            }
-
-            handle: Rectangle {
-                x: nightWarmthSlider.leftPadding + nightWarmthSlider.visualPosition * (nightWarmthSlider.availableWidth - width)
-                y: nightWarmthSlider.topPadding + nightWarmthSlider.availableHeight / 2 - height / 2
-                width: 44; height: 44; radius: 22; color: "#ffffff"
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
-            }
-
-            onMoved: controlCenter.nightModeTemperature = Math.round(value / 100) * 100
-            onPressedChanged: {
-                if (!pressed) {
-                    controlCenter.saveNightModeSettings()
-                    controlCenter.restartNightMode()
-                }
+            Text {
+                anchors.centerIn: parent
+                text: "Night mode"
+                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 18
             }
         }
 
         Rectangle {
-            id: nightScheduleSwitch
-            anchors { left: parent.left; bottom: parent.bottom; leftMargin: 14; bottomMargin: 13 }
-            width: 76; height: 40; radius: 20
-            color: controlCenter.nightModeScheduleEnabled ? themeRoot.accentColor : "#262626"
-            Behavior on color { ColorAnimation { duration: 180 } }
+            width: parent.width; height: 160; radius: 24
+            color: themeRoot.panelCardColor
+
+            Text {
+                anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 13 }
+                text: "Warmness · " + controlCenter.nightModeTemperature + " K"
+                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16
+            }
+
+            Slider {
+                id: nightWarmthSlider
+                property bool keepsPanelOpen: hovered || pressed
+                hoverEnabled: true
+                anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 42; leftMargin: 12; rightMargin: 12 }
+                height: 44
+                from: 3000; to: 6500; stepSize: 100
+                value: controlCenter.nightModeTemperature
+                onKeepsPanelOpenChanged: controlCenter.holdPanelOpen(keepsPanelOpen)
+                Component.onDestruction: {
+                    if (keepsPanelOpen) controlCenter.holdPanelOpen(false)
+                }
+
+                background: Rectangle {
+                    x: nightWarmthSlider.leftPadding
+                    y: nightWarmthSlider.topPadding + nightWarmthSlider.availableHeight / 2 - height / 2
+                    width: nightWarmthSlider.availableWidth; height: 44; radius: 22
+                    color: themeRoot.panelTrackColor
+                    clip: true
+
+                    Rectangle {
+                        width: nightWarmthSlider.visualPosition * (nightWarmthSlider.availableWidth - nightWarmthSlider.handle.width)
+                               + nightWarmthSlider.handle.width / 2
+                        height: parent.height
+                        radius: 0
+                        topLeftRadius: parent.radius
+                        bottomLeftRadius: parent.radius
+                        color: themeRoot.accentColor
+                    }
+                }
+
+                handle: Rectangle {
+                    x: nightWarmthSlider.leftPadding + nightWarmthSlider.visualPosition * (nightWarmthSlider.availableWidth - width)
+                    y: nightWarmthSlider.topPadding + nightWarmthSlider.availableHeight / 2 - height / 2
+                    width: 44; height: 44; radius: 22; color: "#ffffff"
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+
+                onMoved: controlCenter.nightModeTemperature = Math.round(value / 100) * 100
+                onPressedChanged: {
+                    if (!pressed) {
+                        controlCenter.saveNightModeSettings()
+                        controlCenter.restartNightMode()
+                    }
+                }
+            }
 
             Rectangle {
-                width: 40; height: 40; radius: 20; color: "#ffffff"
-                x: controlCenter.nightModeScheduleEnabled ? parent.width - width : 0
-                Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            }
+                id: nightScheduleSwitch
+                anchors { left: parent.left; bottom: parent.bottom; leftMargin: 14; bottomMargin: 22 }
+                width: 76; height: 40; radius: 20
+                color: controlCenter.nightModeScheduleEnabled ? themeRoot.accentColor : "#262626"
+                Behavior on color { ColorAnimation { duration: 180 } }
 
-            MouseArea {
-                cursorShape: Qt.PointingHandCursor
-                anchors.fill: parent
-                onClicked: controlCenter.setNightModeSchedule(!controlCenter.nightModeScheduleEnabled)
-            }
-        }
-
-        Column {
-            anchors { left: nightScheduleSwitch.right; leftMargin: 52; verticalCenter: nightScheduleSwitch.verticalCenter }
-            spacing: 1
-            Text { text: "From"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
-            Text { text: "To"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
-        }
-
-        Column {
-            anchors { right: parent.right; rightMargin: 12; verticalCenter: nightScheduleSwitch.verticalCenter }
-            spacing: 1
-
-            TextField {
-                id: nightFromField
-                width: 88; height: 22
-                text: controlCenter.nightModeFrom.slice(0, 5)
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
-                horizontalAlignment: TextInput.AlignHCenter
-                selectByMouse: true; padding: 0
-                inputMethodHints: Qt.ImhPreferNumbers
-                validator: RegularExpressionValidator { regularExpression: /^([01][0-9]|2[0-3]):[0-5][0-9]$/ }
-                background: Rectangle {
-                    color: themeRoot.panelCardColor; radius: 8
-                    border.width: 1
-                    border.color: nightFromField.activeFocus ? themeRoot.accentColor : "#303030"
+                Rectangle {
+                    width: 40; height: 40; radius: 20; color: "#ffffff"
+                    x: controlCenter.nightModeScheduleEnabled ? parent.width - width : 0
+                    Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 }
-                onEditingFinished: {
-                    if (acceptableInput) {
-                        controlCenter.nightModeFrom = text + ":00"
-                        controlCenter.saveNightModeSettings()
-                        controlCenter.restartNightMode()
-                    } else {
-                        text = controlCenter.nightModeFrom.slice(0, 5)
+
+                MouseArea {
+                    cursorShape: Qt.PointingHandCursor
+                    anchors.fill: parent
+                    onClicked: controlCenter.setNightModeSchedule(!controlCenter.nightModeScheduleEnabled)
+                }
+            }
+
+            Column {
+                anchors { left: nightScheduleSwitch.right; leftMargin: 52; verticalCenter: nightScheduleSwitch.verticalCenter }
+                spacing: 1
+                Text { text: "From"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
+                Text { text: "To"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
+            }
+
+            Column {
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: nightScheduleSwitch.verticalCenter }
+                spacing: 1
+
+                TextField {
+                    id: nightFromField
+                    width: 88; height: 22
+                    text: controlCenter.nightModeFrom.slice(0, 5)
+                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                    horizontalAlignment: TextInput.AlignHCenter
+                    selectByMouse: true; padding: 0
+                    inputMethodHints: Qt.ImhPreferNumbers
+                    validator: RegularExpressionValidator { regularExpression: /^([01][0-9]|2[0-3]):[0-5][0-9]$/ }
+                    background: Rectangle {
+                        color: themeRoot.panelCardColor; radius: 8
+                        border.width: 1
+                        border.color: nightFromField.activeFocus ? themeRoot.accentColor : "#303030"
+                    }
+                    onEditingFinished: {
+                        if (acceptableInput) {
+                            controlCenter.nightModeFrom = text + ":00"
+                            controlCenter.saveNightModeSettings()
+                            controlCenter.restartNightMode()
+                        } else {
+                            text = controlCenter.nightModeFrom.slice(0, 5)
+                        }
+                    }
+                }
+
+                TextField {
+                    id: nightToField
+                    width: 88; height: 22
+                    text: controlCenter.nightModeTo.slice(0, 5)
+                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                    horizontalAlignment: TextInput.AlignHCenter
+                    selectByMouse: true; padding: 0
+                    inputMethodHints: Qt.ImhPreferNumbers
+                    validator: RegularExpressionValidator { regularExpression: /^([01][0-9]|2[0-3]):[0-5][0-9]$/ }
+                    background: Rectangle {
+                        color: themeRoot.panelCardColor; radius: 8
+                        border.width: 1
+                        border.color: nightToField.activeFocus ? themeRoot.accentColor : "#303030"
+                    }
+                    onEditingFinished: {
+                        if (acceptableInput) {
+                            controlCenter.nightModeTo = text + ":00"
+                            controlCenter.saveNightModeSettings()
+                            controlCenter.restartNightMode()
+                        } else {
+                            text = controlCenter.nightModeTo.slice(0, 5)
+                        }
                     }
                 }
             }
 
-            TextField {
-                id: nightToField
-                width: 88; height: 22
-                text: controlCenter.nightModeTo.slice(0, 5)
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
-                horizontalAlignment: TextInput.AlignHCenter
-                selectByMouse: true; padding: 0
-                inputMethodHints: Qt.ImhPreferNumbers
-                validator: RegularExpressionValidator { regularExpression: /^([01][0-9]|2[0-3]):[0-5][0-9]$/ }
-                background: Rectangle {
-                    color: themeRoot.panelCardColor; radius: 8
-                    border.width: 1
-                    border.color: nightToField.activeFocus ? themeRoot.accentColor : "#303030"
-                }
-                onEditingFinished: {
-                    if (acceptableInput) {
-                        controlCenter.nightModeTo = text + ":00"
-                        controlCenter.saveNightModeSettings()
-                        controlCenter.restartNightMode()
-                    } else {
-                        text = controlCenter.nightModeTo.slice(0, 5)
-                    }
-                }
+            Text {
+                anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 2 }
+                visible: controlCenter.nightModeError !== ""
+                width: parent.width - 24
+                text: controlCenter.nightModeError
+                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             }
         }
 
-        Text {
-            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 2 }
-            visible: controlCenter.nightModeError !== ""
-            width: parent.width - 24
-            text: controlCenter.nightModeError
-            color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
-            horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+        Rectangle {
+            width: parent.width; height: idleControls.implicitHeight + 24; radius: 24
+            color: themeRoot.panelCardColor
+
+            Column {
+                id: idleControls
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 12 }
+                spacing: 4
+
+                Item {
+                    width: parent.width; height: 26
+
+                    Text {
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        text: "Idle timeout"
+                        color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16
+                    }
+
+                    Text {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: "Minutes · 0 = off"
+                        color: "#a0a0a0"; font.family: "SF Pro Rounded"; font.pixelSize: 13
+                    }
+                }
+
+                Repeater {
+                    model: [
+                        { action: "dim", label: "Dim screen" },
+                        { action: "displayOff", label: "Turn off displays" },
+                        { action: "lock", label: "Lock session" },
+                        { action: "suspend", label: "Suspend" }
+                    ]
+
+                    delegate: Item {
+                        id: idleRow
+                        required property var modelData
+                        width: idleControls.width; height: 36
+
+                        Text {
+                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                            text: idleRow.modelData.label
+                            color: "#ffffff"; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                        }
+
+                        TextField {
+                            id: idleField
+                            readonly property int savedMinutes: themeRoot.idleSettings.minutes[idleRow.modelData.action]
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            width: 76; height: 32
+                            text: savedMinutes.toString()
+                            color: "#ffffff"
+                            font.family: "SF Pro Rounded"; font.pixelSize: 15; font.bold: true
+                            horizontalAlignment: TextInput.AlignHCenter
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+                            padding: 0
+                            inputMethodHints: Qt.ImhDigitsOnly
+                            Accessible.name: idleRow.modelData.label
+                            validator: IntValidator { bottom: 0; top: themeRoot.idleSettings.maximumMinutes }
+
+                            background: Rectangle {
+                                radius: 12
+                                color: themeRoot.panelFieldColor
+                                border.width: 1
+                                border.color: idleField.activeFocus ? themeRoot.accentColor : "#303030"
+                            }
+
+                            function commit() {
+                                if (acceptableInput)
+                                    themeRoot.idleSettings.setMinutes(idleRow.modelData.action, Number(text))
+                                if (text !== savedMinutes.toString())
+                                    text = Qt.binding(() => savedMinutes.toString())
+                            }
+
+                            onAccepted: commit()
+                            onActiveFocusChanged: {
+                                if (activeFocus) selectAll()
+                                else commit()
+                            }
+                            onVisibleChanged: if (!visible && focus) focus = false
+                        }
+                    }
+                }
+            }
         }
     }
 

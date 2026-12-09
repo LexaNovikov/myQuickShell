@@ -1,7 +1,6 @@
 quickshell
 greetd
 cage
-playerctl
 awww
 imagemagick
 networkmanager

@@ -16,8 +16,9 @@ Item {
     MouseArea {
         cursorShape: Qt.PointingHandCursor
         anchors.fill: parent
-        enabled: !hostIsland.notificationReplyOpen && hostIsland.notificationDefaultAction !== null
-        onClicked: hostIsland.invokeNotificationAction(hostIsland.notificationDefaultAction)
+        enabled: !hostIsland.notificationReplyOpen
+            && (hostIsland.notificationDefaultAction !== null || hostIsland.activeNotificationSource !== null)
+        onClicked: hostIsland.openActiveNotification()
     }
 
     ClippingRectangle {

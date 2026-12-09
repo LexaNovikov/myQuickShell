@@ -16,11 +16,19 @@ Rectangle {
     property var settingsPanel: null
     property var mediaWidget: null
     property var systemData: null
+    property bool menuOpen: false
+    onMenuOpenChanged: {
+        if (menuOpen) {
+            hideSystemOsd()
+            expireActiveNotification()
+        }
+    }
     readonly property bool recordingPanelVisible: hostWindow && hostWindow.recordingPanelVisible
     anchors.top: parent.top
     anchors.topMargin: recordingPanelVisible ? 6 : 10
     anchors.horizontalCenter: parent.horizontalCenter
     property bool expanded: false
+    property bool calendarEditorOpen: false
     property date now: new Date()
     readonly property var calendarEvents: systemData.calendarEvents
     readonly property bool calendarConfigured: systemData.calendarConfigured
@@ -59,6 +67,8 @@ Rectangle {
         }
         return null
     }
+    readonly property var activeNotificationSource: activeNotification && !notificationDefaultAction
+        ? themeRoot.notificationSource(activeNotification.desktopEntry, activeNotification.appName) : null
     readonly property var notificationButtons: {
         let buttons = []
         if (!activeNotification) return buttons
@@ -79,7 +89,13 @@ Rectangle {
             : calendarHistory.preferredHeight
         return Math.min(calendarHistory.preferredHeight, available)
     }
-    onExpandedChanged: if (!expanded) calendarHistory.expanded = false
+    onExpandedChanged: {
+        if (!expanded) {
+            calendarHistory.expanded = false
+            calendarEditorOpen = false
+        }
+    }
+    onCalendarConfiguredChanged: if (!calendarConfigured) calendarEditorOpen = false
     readonly property real targetHeight: recordingPanelVisible ? 54 : (expanded
         ? calendarHeight + (calendarHistoryHeight > 0 ? calendarHistoryGap + calendarHistoryHeight : 0)
         : (notificationVisible
@@ -158,8 +174,22 @@ Rectangle {
         systemData.refreshCalendar()
     }
 
+    function openNewCalendarEvent(title, start, end) {
+        if (!calendarConfigured) return
+
+        const timestamp = date => date.toISOString().replace(/[-:]|\.\d{3}/g, "")
+        const url = "https://calendar.google.com/calendar/render?action=TEMPLATE&dates="
+            + timestamp(start) + "/" + timestamp(end) + "&text=" + encodeURIComponent(title)
+        if (Qt.openUrlExternally(url)) closeCalendarEditor()
+    }
+
+    function closeCalendarEditor() {
+        calendarEditorOpen = false
+        if (!calendarHoverHandler.hovered) calendarCloseDelay.restart()
+    }
+
     function presentNotification(notification) {
-        if (expanded || (settingsPanel.isOpen && settingsPanel.notificationMenuOpen)) {
+        if (menuOpen) {
             notification.tracked = true
             notification.expire()
             return
@@ -179,9 +209,6 @@ Rectangle {
         notificationReplyOpen = false
         notificationFocusDelay.stop()
         notificationPopup.replyInput.text = ""
-        expanded = false
-        mediaWidget.expanded = false
-        settingsPanel.isOpen = false
         notificationTimeout.restart()
     }
 
@@ -205,7 +232,7 @@ Rectangle {
     }
 
     function revealSystemOsd(kind, title, value, muted) {
-        if (notificationVisible || notificationReplyOpen || expanded || settingsPanel.isOpen) return
+        if (notificationVisible || notificationReplyOpen || menuOpen) return
         systemOsdKind = kind
         systemOsdTitle = title
         systemOsdValue = Math.max(0, Math.min(100, Math.round(value)))
@@ -230,7 +257,7 @@ Rectangle {
     }
 
     function revealKeyboardLayout(layoutName) {
-        if (notificationVisible || notificationReplyOpen || expanded || settingsPanel.isOpen) return
+        if (notificationVisible || notificationReplyOpen || menuOpen) return
         let normalized = (layoutName || "Unknown").trim()
         systemOsdKind = "language"
         systemOsdTitle = "Language"
@@ -362,6 +389,15 @@ Rectangle {
         })
     }
 
+    function openActiveNotification() {
+        if (notificationDefaultAction) {
+            invokeNotificationAction(notificationDefaultAction)
+        } else if (activeNotificationSource) {
+            themeRoot.openNotificationSource(activeNotificationSource)
+            dismissActiveNotification()
+        }
+    }
+
     function dismissActiveNotification() {
         let notification = activeNotification
         if (!notification) return
@@ -381,6 +417,19 @@ Rectangle {
         })
     }
 
+    function expireActiveNotification() {
+        const notification = activeNotification
+        if (!notification) return
+
+        notificationTimeout.stop()
+        blockCalendarUntilPointerLeaves()
+        activeNotification = null
+        notificationReplyOpen = false
+        notificationFocusDelay.stop()
+        notificationPopup.replyInput.text = ""
+        notification.expire()
+    }
+
     width: recordingPanelVisible ? 256
         : (expanded ? 640 : (notificationVisible ? 380 : (systemOsdVisible ? 290 : 68)))
     height: targetHeight
@@ -397,7 +446,10 @@ Rectangle {
     clip: true
     onTargetHeightChanged: hostWindow.reserveIslandHeight(targetHeight)
     Component.onCompleted: hostWindow.reserveIslandHeight(targetHeight)
-    Behavior on width { enabled: !island.recordingPanelVisible && !themeRoot.recordingModeChanging; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+    Behavior on width {
+        enabled: !island.recordingPanelVisible && !themeRoot.recordingModeChanging
+        NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+    }
     Behavior on height { enabled: !island.recordingPanelVisible && !themeRoot.recordingModeChanging; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     Behavior on radius { enabled: !island.recordingPanelVisible && !themeRoot.recordingModeChanging; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
@@ -411,15 +463,7 @@ Rectangle {
     Timer {
         id: notificationTimeout
         interval: 5000
-        onTriggered: {
-            let notification = island.activeNotification
-            island.blockCalendarUntilPointerLeaves()
-            island.activeNotification = null
-            island.notificationReplyOpen = false
-            notificationFocusDelay.stop()
-            notificationPopup.replyInput.text = ""
-            if (notification) notification.expire()
-        }
+        onTriggered: island.expireActiveNotification()
     }
 
     Timer {
@@ -659,7 +703,7 @@ Rectangle {
         id: calendarCloseDelay
         interval: 120
         onTriggered: {
-            if (!calendarHoverHandler.hovered)
+            if (!calendarHoverHandler.hovered && !island.calendarEditorOpen)
                 island.expanded = false
         }
     }
@@ -849,14 +893,15 @@ Rectangle {
             Text {
                 id: tasksTitle
                 anchors { top: parent.top; left: parent.left; topMargin: 20; leftMargin: 21 }
-                text: island.calendarError === "" ? "Tasks" : "Tasks · offline"
-                color: island.calendarError === "" ? "#ffffff" : "#f0c45e"
+                text: island.calendarEditorOpen ? "New task" : (island.calendarError === "" ? "Tasks" : "Tasks · offline")
+                color: island.calendarEditorOpen || island.calendarError === "" ? "#ffffff" : "#f0c45e"
                 font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 18
             }
 
             Column {
                 anchors { top: tasksTitle.bottom; left: parent.left; right: parent.right; topMargin: 11; leftMargin: 13; rightMargin: 13 }
                 spacing: 9
+                visible: !island.calendarEditorOpen
 
                 Repeater {
                     model: island.calendarTasks
@@ -927,10 +972,50 @@ Rectangle {
 
             Text {
                 anchors { top: tasksTitle.bottom; left: parent.left; topMargin: 16; leftMargin: 21 }
-                visible: island.calendarTasks.length === 0
+                visible: !island.calendarEditorOpen && island.calendarTasks.length === 0
                 text: island.calendarError === "" ? "No tasks" : "Calendar unavailable"
                 color: "#777777"
                 font.family: "SF Pro Rounded"; font.pixelSize: 14
+            }
+
+            Button {
+                id: newCalendarEvent
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 13 }
+                height: 28
+                visible: island.calendarConfigured && !island.calendarEditorOpen
+                text: "new task"
+                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 14
+                onClicked: island.calendarEditorOpen = true
+
+                contentItem: Text {
+                    text: newCalendarEvent.text
+                    font: newCalendarEvent.font
+                    color: "#ffffff"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                background: Rectangle {
+                    radius: height / 2
+                    color: "#303030"
+                }
+
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+
+            Loader {
+                id: calendarEditor
+                anchors { top: tasksTitle.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 13 }
+                active: island.calendarEditorOpen
+                onLoaded: Qt.callLater(() => {
+                    if (calendarEditor.item) calendarEditor.item.focusTitle()
+                })
+                sourceComponent: CalendarEventEditor {
+                    dateKey: island.selectedDateKey
+                    accentColor: themeRoot.accentColor
+                    onSubmitted: (title, start, end) => island.openNewCalendarEvent(title, start, end)
+                    onCanceled: island.closeCalendarEditor()
+                }
             }
         }
     }
@@ -943,9 +1028,14 @@ Rectangle {
         visible: island.expanded && height > 0 && entries.length > 0
         embedded: true
         entries: themeRoot.notificationHistory
+        resolveSource: entry => themeRoot.notificationSource(entry.desktopEntry, entry.app)
         accentColor: themeRoot.accentColor
         cardColor: themeRoot.panelCardColor
         onToggleExpandedRequested: expanded = !expanded
+        onSourceRequested: source => {
+            island.expanded = false
+            themeRoot.openNotificationSource(source)
+        }
         onClearRequested: {
             themeRoot.clearNotificationHistory()
             expanded = false

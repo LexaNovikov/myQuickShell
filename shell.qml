@@ -4,6 +4,7 @@ import QtQuick.Effects
 import Quickshell
 import QtQuick.Controls
 import Quickshell.Io
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
@@ -43,6 +44,7 @@ ShellRoot {
     property int nightModeTemperature: 5600
     property string nightModeFrom: "21:00:00"
     property string nightModeTo: "07:00:00"
+    property alias idleSettings: idleSettings
     property bool doNotDisturb: false
     property bool notificationSoundEnabled: false
     property var notificationHistory: []
@@ -51,7 +53,20 @@ ShellRoot {
     property string wifiConnection: ""
     property bool bluetoothEnabled: false
     property string bluetoothCurrentName: ""
-    property var playerState: null
+    property string selectedPlayer: ""
+    readonly property var mediaPlayers: Mpris.players.values
+    readonly property MprisPlayer activePlayer: {
+        const players = mediaPlayers
+        if (selectedPlayer !== "") {
+            const name = "org.mpris.MediaPlayer2." + selectedPlayer
+            return players.find(player => player.dbusName === name)
+                || players.find(player => player.dbusName.startsWith(name + "."))
+                || null
+        }
+        return players.find(player => player.isPlaying)
+            || players.find(player => player.playbackState === MprisPlaybackState.Paused)
+            || players[0] || null
+    }
     property bool regionRecordingActive: false
     property bool regionRecordingSelecting: false
     property bool regionRecordingStopping: false
@@ -99,6 +114,8 @@ ShellRoot {
     }
     readonly property var primaryPanel: panelVariants.instances.length > 0
         ? panelVariants.instances[0] : null
+    readonly property bool menuOpen: altTabSwitcher.shown || emojiPicker.shown
+        || Array.from(panelVariants.instances).some(panel => panel.menuOpen)
 
     function saveNotificationSettings() {
         notificationSettingsFile.setText(JSON.stringify({
@@ -117,7 +134,8 @@ ShellRoot {
     }
 
     function selectPlayer(player) {
-        if (primaryPanel) primaryPanel.player.selectPlayer(player)
+        selectedPlayer = player
+        playerSourceFile.setText(player)
     }
 
     function toggleRegionRecording() {
@@ -167,12 +185,40 @@ ShellRoot {
     function recordNotification(notification) {
         const entry = {
             app: notification.appName || "Application",
+            desktopEntry: notification.desktopEntry,
             summary: notification.summary || "",
             body: notification.body || "",
             time: Qt.formatDateTime(new Date(), "dd.MM HH:mm")
         }
         notificationHistory = [entry].concat(notificationHistory).slice(0, 50)
         notificationHistoryFile.setText(JSON.stringify(notificationHistory))
+    }
+
+    function notificationSource(desktopEntry, appName) {
+        const id = typeof desktopEntry === "string" ? desktopEntry.trim() : ""
+        const name = typeof appName === "string" ? appName.trim() : ""
+        if (id === "" && name === "") return null
+
+        const entries = DesktopEntries.applications.values
+        const lookup = id || name
+        const desktop = DesktopEntries.byId(lookup)
+            || (id.endsWith(".desktop") ? DesktopEntries.byId(id.slice(0, -8)) : null)
+            || (!id ? DesktopEntries.heuristicLookup(name)
+                || entries.find(entry => entry.name.toLowerCase() === name.toLowerCase()) : null)
+        const appIds = [lookup, desktop?.id, desktop?.startupClass]
+            .filter(Boolean).map(value => value.toLowerCase())
+        if (id.endsWith(".desktop")) appIds.push(id.slice(0, -8).toLowerCase())
+
+        const windows = ToplevelManager.toplevels.values
+        const matches = windows.filter(window => appIds.includes(window.appId.toLowerCase()))
+        const window = matches.find(window => window.activated) || matches[0]
+        if (window) return { window: window }
+        return desktop ? { desktop: desktop } : null
+    }
+
+    function openNotificationSource(source) {
+        if (source.window) source.window.activate()
+        else if (source.desktop) source.desktop.execute()
     }
 
     FileView {
@@ -192,6 +238,14 @@ ShellRoot {
     }
 
     FileView {
+        id: playerSourceFile
+        path: Quickshell.shellPath("player-source.txt")
+        blockLoading: true
+        atomicWrites: true
+        printErrors: false
+    }
+
+    FileView {
         id: recordingSettingsFile
         path: Quickshell.shellPath("recording-settings.json")
         blockLoading: true
@@ -200,6 +254,7 @@ ShellRoot {
     }
 
     Component.onCompleted: {
+        selectedPlayer = playerSourceFile.text().trim()
         try {
             const settings = JSON.parse(notificationSettingsFile.text() || "{}")
             doNotDisturb = settings.doNotDisturb === true
@@ -352,59 +407,17 @@ ShellRoot {
     }
 
     AltTabSwitcher {
+        id: altTabSwitcher
         accentColor: shellRoot.accentColor
     }
 
     EmojiPicker {
+        id: emojiPicker
         accentColor: shellRoot.accentColor
     }
 
-    IdleMonitor {
-        timeout: 300
-        onIsIdleChanged: {
-            if (isIdle) {
-                if (!monitorsOffCommand.running)
-                    monitorsOffCommand.running = true
-            } else if (!monitorsOnCommand.running) {
-                monitorsOnCommand.running = true
-            }
-        }
-    }
-
-    IdleMonitor {
-        timeout: 600
-        onIsIdleChanged: {
-            if (isIdle && !idleSuspendCommand.running)
-                idleSuspendCommand.running = true
-        }
-    }
-
-    IdleMonitor {
-        timeout: 900
-        onIsIdleChanged: {
-            if (isIdle && !idleLockCommand.running)
-                idleLockCommand.running = true
-        }
-    }
-
-    Process {
-        id: monitorsOffCommand
-        command: ["niri", "msg", "action", "power-off-monitors"]
-    }
-
-    Process {
-        id: monitorsOnCommand
-        command: ["niri", "msg", "action", "power-on-monitors"]
-    }
-
-    Process {
-        id: idleSuspendCommand
-        command: [Quickshell.shellPath("session-action.sh"), "lock-and-suspend"]
-    }
-
-    Process {
-        id: idleLockCommand
-        command: [Quickshell.shellPath("session-action.sh"), "lock"]
+    IdleSettings {
+        id: idleSettings
     }
 
     NotificationServer {
@@ -458,10 +471,12 @@ ShellRoot {
         property alias player: playerWidget
         property alias centerIslandWidget: island
         property alias controlCenterPanel: controlCenter
+        readonly property bool menuOpen: controlCenter.isOpen || playerWidget.expanded
+            || island.expanded || trayMenuPopup.visible
         readonly property bool recordingPanelVisible: shellRoot.regionRecordingActive
             && modelData && shellRoot.recordingPanelScreenName === modelData.name
         anchors { top: true; left: true; right: true }
-        focusable: island.notificationCanReply
+        focusable: island.notificationCanReply || island.calendarEditorOpen
             || (controlCenter.isOpen
                 && (controlCenter.wifiMenuOpen || controlCenter.nightModeMenuOpen
                     || controlCenter.personalizationMenuOpen))
@@ -724,6 +739,7 @@ ShellRoot {
         IslandWidget {
             id: island
             themeRoot: shellRoot
+            menuOpen: shellRoot.menuOpen
             hostWindow: mainWindow
             settingsPanel: controlCenter
             mediaWidget: playerWidget

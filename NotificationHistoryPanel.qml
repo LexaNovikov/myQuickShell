@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
@@ -9,6 +11,7 @@ Item {
     property bool clearing: false
     property bool expanded: false
     property bool embedded: false
+    property var resolveSource: null
     readonly property int previewCardHeight: 84
     readonly property int listTopOffset: embedded ? (expanded ? 32 : 0) : 92
     readonly property int preferredHeight: entries.length === 0 ? (embedded ? 0 : 88)
@@ -17,6 +20,7 @@ Item {
     signal toggleExpandedRequested()
     signal clearRequested()
     signal doNotDisturbToggleRequested()
+    signal sourceRequested(var source)
 
     function clearAnimated() {
         if (clearing || entries.length === 0) return
@@ -62,21 +66,10 @@ Item {
             visible: !historyPanel.embedded
             color: historyPanel.cardColor
 
-            Rectangle {
+            BackButton {
                 anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-                width: 40; height: 40; radius: 20
                 color: historyPanel.accentColor
-                Text {
-                    anchors.centerIn: parent
-                    text: "‹"
-                    color: "#050505"
-                    font.pixelSize: 28
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: historyPanel.backRequested()
-                }
+                onClicked: historyPanel.backRequested()
             }
 
             Text {
@@ -186,6 +179,10 @@ Item {
                         id: notificationCard
                         required property var modelData
                         property int clearOrder: -1
+                        readonly property var source: historyPanel.expanded && historyPanel.resolveSource
+                            ? historyPanel.resolveSource(modelData) : null
+                        readonly property bool clickable: !historyPanel.clearing
+                            && (!historyPanel.expanded || source !== null)
                         width: historyItems.width
                         height: historyPanel.expanded ? Math.max(94, 55 + bodyText.implicitHeight + 12)
                             : historyPanel.previewCardHeight
@@ -246,11 +243,18 @@ Item {
                             elide: historyPanel.expanded ? Text.ElideNone : Text.ElideRight
                             font.family: "SF Pro Rounded"; font.pixelSize: 14
                         }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !historyPanel.expanded && !historyPanel.clearing
+                        TapHandler {
+                            enabled: notificationCard.clickable
+                            onTapped: {
+                                if (historyPanel.expanded)
+                                    historyPanel.sourceRequested(notificationCard.source)
+                                else
+                                    historyPanel.toggleExpandedRequested()
+                            }
+                        }
+                        HoverHandler {
+                            enabled: notificationCard.clickable
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: historyPanel.toggleExpandedRequested()
                         }
                     }
                 }

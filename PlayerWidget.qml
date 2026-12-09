@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
@@ -18,63 +18,29 @@ Rectangle {
     property bool expanded: false
     readonly property int targetHeight: expanded ? 160 : 32
 
-    // Внутренние переменные состояния
-    property string trackTitle: "Тишина"
-    property string trackArtist: ""
-    property string trackAlbum: ""
-    property string trackArt: ""
-    property real trackPosition: 0
-    property real trackLength: 0
-    property string trackStatus: "Stopped"
-    property var availablePlayers: []
-    property string selectedPlayer: ""
+    readonly property MprisPlayer activePlayer: themeRoot ? themeRoot.activePlayer : null
+    readonly property string trackTitle: activePlayer ? (activePlayer.trackTitle || "Неизвестно") : "Тишина"
+    readonly property string trackArtist: activePlayer ? activePlayer.trackArtist : ""
+    readonly property string trackAlbum: activePlayer ? activePlayer.trackAlbum : ""
+    readonly property string trackArt: activePlayer ? activePlayer.trackArtUrl : ""
+    readonly property real trackPosition: activePlayer ? activePlayer.position : 0
+    readonly property real trackLength: activePlayer && activePlayer.lengthSupported ? activePlayer.length : 0
+    readonly property bool playing: activePlayer !== null && activePlayer.isPlaying
+    readonly property bool showCompactArtwork: playing && trackArt !== ""
+    readonly property string selectedPlayer: themeRoot ? themeRoot.selectedPlayer : ""
     property bool sourceMenuOpen: false
-    onTrackTitleChanged: publishState()
-    onTrackArtistChanged: publishState()
-    onTrackAlbumChanged: publishState()
-    onTrackArtChanged: publishState()
-    onTrackLengthChanged: publishState()
-    onTrackStatusChanged: publishState()
-    onAvailablePlayersChanged: publishState()
-    onSelectedPlayerChanged: publishState()
 
-    function publishState() {
-        if (!themeRoot || !hostWindow || !themeRoot.isPrimaryPanel(hostWindow)) return
-        themeRoot.playerState = {
-            title: trackTitle, artist: trackArtist, album: trackAlbum,
-            art: trackArt, length: trackLength, status: trackStatus,
-            players: availablePlayers, selected: selectedPlayer
-        }
-    }
-
-    function syncFromRoot() {
-        if (!themeRoot || themeRoot.isPrimaryPanel(hostWindow) || expanded || !themeRoot.playerState) return
-        const state = themeRoot.playerState
-        trackTitle = state.title
-        trackArtist = state.artist
-        trackAlbum = state.album
-        trackArt = state.art
-        trackLength = state.length
-        trackStatus = state.status
-        availablePlayers = state.players
-        selectedPlayer = state.selected
-    }
-
-    Connections {
-        target: themeRoot
-        function onPlayerStateChanged() { playerWidget.syncFromRoot() }
-    }
-    readonly property bool showCompactArtwork: trackStatus === "Playing" && trackArt !== ""
     readonly property var playerChoices: {
-        let choices = [{ id: "", label: "Auto" }]
-        for (let i = 0; i < availablePlayers.length; ++i) {
-            let player = availablePlayers[i]
-            choices.push({ id: player, label: friendlyPlayerName(player) })
+        const choices = [{ id: "", label: "Auto" }]
+        if (themeRoot) {
+            for (const player of themeRoot.mediaPlayers) {
+                const id = player.dbusName.slice("org.mpris.MediaPlayer2.".length)
+                choices.push({ id: id, label: friendlyPlayerName(id) })
+            }
         }
         return choices
     }
-    readonly property string selectedPlayerLabel: selectedPlayer === ""
-        ? "Auto" : friendlyPlayerName(selectedPlayer)
+    readonly property string selectedPlayerLabel: friendlyPlayerName(selectedPlayer)
 
     function friendlyPlayerName(player) {
         let base = (player || "").split(".")[0]
@@ -92,167 +58,30 @@ Rectangle {
         return base === "" ? "Auto" : base.charAt(0).toUpperCase() + base.slice(1)
     }
 
-    function playerCommand(arguments) {
-        let command = ["playerctl"]
-        if (selectedPlayer !== "") command.push("--player", selectedPlayer)
-        return command.concat(arguments)
-    }
-
     function selectPlayer(player) {
-        if (!themeRoot.isPrimaryPanel(hostWindow)) {
-            themeRoot.selectPlayer(player)
-            sourceMenuOpen = false
-            return
-        }
-        selectedPlayer = player
+        themeRoot.selectPlayer(player)
         sourceMenuOpen = false
-        playerSourceFile.setText(player)
-        trackPosition = 0
-        refreshPlayerState()
-        refreshPlayerPosition()
     }
 
-    function refreshPlayerState() {
-        if (!mprisMeta.running) mprisMeta.running = true
-        if (!mprisStatus.running) mprisStatus.running = true
+    function formatTime(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0) return "0:00"
+        const total = Math.floor(seconds)
+        const minutes = Math.floor(total / 60)
+        const remainder = total % 60
+        return minutes + ":" + (remainder < 10 ? "0" : "") + remainder
     }
 
-    function refreshPlayerPosition() {
-        if (!mprisPos.running) mprisPos.running = true
-    }
-
-    // Функция форматирования времени
-    function formatTime(usec) {
-        if (!usec || isNaN(usec) || usec <= 0) return "0:00"
-        let secs = Math.floor(usec / 1000000)
-        let m = Math.floor(secs / 60)
-        let s = secs % 60
-        return m + ":" + (s < 10 ? "0" : "") + s
-    }
-
-    FileView {
-        id: playerSourceFile
-        path: Quickshell.shellPath("player-source.txt")
-        blockLoading: true
-        atomicWrites: true
-        printErrors: false
-    }
-
-    Process {
-        id: mprisPlayers
-        command: ["playerctl", "-l"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let players = []
-                let seen = ({})
-                let lines = this.text.trim().split("\n")
-                for (let i = 0; i < lines.length; ++i) {
-                    let player = lines[i].trim()
-                    if (player !== "" && !seen[player]) {
-                        seen[player] = true
-                        players.push(player)
-                    }
-                }
-                playerWidget.availablePlayers = players
-            }
-        }
-    }
-
-    // 1. Метаданные (текст + обложка)
-    Process {
-        id: mprisMeta
-        command: playerWidget.playerCommand(["metadata", "--format", "{{title}}|||{{artist}}|||{{album}}|||{{mpris:artUrl}}|||{{mpris:length}}"])
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let out = this.text.trim()
-                if (out === "") {
-                    playerWidget.trackTitle = "Тишина"
-                    playerWidget.trackArtist = ""
-                    playerWidget.trackAlbum = ""
-                    playerWidget.trackArt = ""
-                    playerWidget.trackLength = 0
-                    return
-                }
-                let parts = out.split("|||")
-                if (parts.length >= 5) {
-                    playerWidget.trackTitle = parts[0] || "Неизвестно"
-                    playerWidget.trackArtist = parts[1] || ""
-                    playerWidget.trackAlbum = parts[2] || ""
-                    playerWidget.trackArt = parts[3] || ""
-                    playerWidget.trackLength = parseFloat(parts[4]) || 0
-                }
-            }
-        }
-    }
-
-    // 2. Независимо получаем статус (Играет/Пауза)
-    Process {
-        id: mprisStatus
-        command: playerWidget.playerCommand(["status"])
-        stdout: StdioCollector {
-            onStreamFinished: playerWidget.trackStatus = this.text.trim() || "Stopped"
-        }
-    }
-
-    // 3. Независимо получаем текущую позицию
-    Process {
-        id: mprisPos
-        command: playerWidget.playerCommand(["position"])
-        stdout: StdioCollector {
-            onStreamFinished: playerWidget.trackPosition = (parseFloat(this.text.trim()) * 1000000) || 0
-        }
-    }
-
-    // Процесс для отправки команд (пауза, переключение, перемотка)
-    Process {
-        id: mprisCmd
-        onRunningChanged: {
-            if (!running) {
-                playerWidget.refreshPlayerState()
-                playerWidget.refreshPlayerPosition()
-            }
-        }
-    }
-
-    // Название и статус не требуют опроса несколько раз за кадр.
-    Timer {
-        interval: 1000
-        running: themeRoot.primaryPanel === hostWindow || expanded
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: playerWidget.refreshPlayerState()
-    }
-
-    Timer {
-        interval: 3000
-        running: themeRoot.primaryPanel === hostWindow || expanded
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: if (!mprisPlayers.running) mprisPlayers.running = true
-    }
-
-    // Позиция нужна часто только пока раскрыт играющий плеер.
     Timer {
         interval: 500
-        running: playerWidget.expanded && playerWidget.trackStatus === "Playing"
+        running: playerWidget.expanded && playerWidget.playing
         repeat: true
         triggeredOnStart: true
-        onTriggered: playerWidget.refreshPlayerPosition()
+        onTriggered: playerWidget.activePlayer?.positionChanged()
     }
 
-    onExpandedChanged: {
-        if (expanded) refreshPlayerPosition()
-        else {
-            sourceMenuOpen = false
-            syncFromRoot()
-        }
-    }
+    onExpandedChanged: if (!expanded) sourceMenuOpen = false
     onTargetHeightChanged: hostWindow.reservePlayerHeight(targetHeight)
-    Component.onCompleted: {
-        selectedPlayer = playerSourceFile.text().trim()
-        hostWindow.reservePlayerHeight(targetHeight)
-        syncFromRoot()
-    }
+    Component.onCompleted: hostWindow.reservePlayerHeight(targetHeight)
 
     width: expanded ? 360 : 32
     height: targetHeight
@@ -396,7 +225,6 @@ Rectangle {
                 Row {
                     width: parent.width; spacing: 8
 
-                    // Исправлен вызов функции formatTime с префиксом
                     Text { text: playerWidget.formatTime(playerWidget.trackPosition); color: "#aaaaaa"; font.family: "SF Pro Rounded"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
 
                     Rectangle {
@@ -411,16 +239,13 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                             anchors.fill: parent
                             onClicked: (mouse) => {
-                                if (playerWidget.trackLength > 0) {
-                                    let targetSec = (mouse.x / width) * (playerWidget.trackLength / 1000000)
-                                    mprisCmd.command = playerWidget.playerCommand(["position", targetSec.toString()])
-                                    mprisCmd.running = true
-                                }
+                                const player = playerWidget.activePlayer
+                                if (player?.canSeek && player.positionSupported && playerWidget.trackLength > 0)
+                                    player.position = (mouse.x / width) * playerWidget.trackLength
                             }
                         }
                     }
 
-                    // Исправлен вызов функции formatTime с префиксом
                     Text { text: playerWidget.formatTime(playerWidget.trackLength); color: "#aaaaaa"; font.family: "SF Pro Rounded"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
                 }
 
@@ -451,7 +276,7 @@ Rectangle {
                                 ctx.fill()
                             }
                         }
-                        MouseArea { id: previousTrackMouse; cursorShape: Qt.PointingHandCursor; anchors.fill: parent; hoverEnabled: true; onClicked: { mprisCmd.command = playerWidget.playerCommand(["previous"]); mprisCmd.running = true } }
+                        MouseArea { id: previousTrackMouse; cursorShape: Qt.PointingHandCursor; anchors.fill: parent; hoverEnabled: true; onClicked: if (playerWidget.activePlayer?.canGoPrevious) playerWidget.activePlayer.previous() }
                     }
                     Rectangle {
                         width: 36; height: 36; radius: 18
@@ -460,7 +285,7 @@ Rectangle {
                         Canvas {
                             anchors.centerIn: parent
                             width: 14; height: 14
-                            property bool playing: playerWidget.trackStatus === "Playing"
+                            property bool playing: playerWidget.playing
                             onPlayingChanged: requestPaint()
                             onPaint: {
                                 let ctx = getContext("2d")
@@ -482,7 +307,7 @@ Rectangle {
                                 }
                             }
                         }
-                        MouseArea { cursorShape: Qt.PointingHandCursor; anchors.fill: parent; onClicked: { mprisCmd.command = playerWidget.playerCommand(["play-pause"]); mprisCmd.running = true } }
+                        MouseArea { cursorShape: Qt.PointingHandCursor; anchors.fill: parent; onClicked: if (playerWidget.activePlayer?.canTogglePlaying) playerWidget.activePlayer.togglePlaying() }
                     }
                     Item {
                         width: 40; height: 40
@@ -507,7 +332,7 @@ Rectangle {
                                 ctx.fill()
                             }
                         }
-                        MouseArea { id: nextTrackMouse; cursorShape: Qt.PointingHandCursor; anchors.fill: parent; hoverEnabled: true; onClicked: { mprisCmd.command = playerWidget.playerCommand(["next"]); mprisCmd.running = true } }
+                        MouseArea { id: nextTrackMouse; cursorShape: Qt.PointingHandCursor; anchors.fill: parent; hoverEnabled: true; onClicked: if (playerWidget.activePlayer?.canGoNext) playerWidget.activePlayer.next() }
                     }
                 }
             }
