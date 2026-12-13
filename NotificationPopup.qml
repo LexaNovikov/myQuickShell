@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
+import "theme"
 
 Item {
     id: notificationPopup
@@ -33,7 +34,7 @@ Item {
                 ? hostIsland.activeNotification.appName.charAt(0).toUpperCase()
                 : "•"
             color: "#303030"
-            font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 22
+            font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 22
             visible: notificationImage.status !== Image.Ready
         }
 
@@ -66,7 +67,7 @@ Item {
                 ? hostIsland.truncatedNotificationText(hostIsland.activeNotification.appName, 24)
                 : ""
             color: "#777777"
-            font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 12
+            font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 12
             elide: Text.ElideRight
             textFormat: Text.PlainText
         }
@@ -76,7 +77,7 @@ Item {
                 ? hostIsland.normalizedNotificationText(hostIsland.activeNotification.summary)
                 : ""
             color: "#ffffff"
-            font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 16
+            font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 16
             elide: Text.ElideRight
             textFormat: Text.PlainText
         }
@@ -86,7 +87,7 @@ Item {
                 ? hostIsland.normalizedNotificationText(hostIsland.activeNotification.body)
                 : ""
             color: "#aaaaaa"
-            font.family: "SF Pro Rounded"; font.pixelSize: 14
+            font.family: ShellTheme.fontFamily; font.pixelSize: 14
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             maximumLineCount: 3
             elide: Text.ElideRight
@@ -161,7 +162,7 @@ Item {
                         ? "Mark as read"
                         : hostIsland.truncatedNotificationText(parent.modelData.text, 26)
                     color: "#d0d0d0"
-                    font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 14
+                    font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 14
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                 }
@@ -186,7 +187,7 @@ Item {
                 anchors.centerIn: parent
                 text: "Reply"
                 color: "#050505"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 14
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 14
             }
             MouseArea {
                 cursorShape: Qt.PointingHandCursor
@@ -207,7 +208,7 @@ Item {
             id: notificationReplyInput
             anchors { left: parent.left; right: replySend.left; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 10 }
             color: "#ffffff"
-            font.family: "SF Pro Rounded"; font.pixelSize: 15
+            font.family: ShellTheme.fontFamily; font.pixelSize: 15
             clip: true
             selectByMouse: true
             enabled: hostIsland.notificationReplyOpen
@@ -247,7 +248,7 @@ Item {
                 anchors.centerIn: parent
                 text: "Send"
                 color: notificationReplyInput.text.trim() === "" ? "#777777" : "#050505"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 11
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 11
             }
             MouseArea {
                 cursorShape: Qt.PointingHandCursor

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
+import "theme"
 
 PanelWindow {
     id: switcher
@@ -406,7 +407,7 @@ PanelWindow {
                                 visible: appIcon.status !== Image.Ready
                                 text: switcher.appName(modelData).charAt(0).toUpperCase()
                                 color: "#e6e6e6"
-                                font.family: "SF Pro Rounded"
+                                font.family: ShellTheme.fontFamily
                                 font.weight: Font.Bold
                                 font.pixelSize: 44
                             }
@@ -442,7 +443,7 @@ PanelWindow {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             color: "#e8f7f0"
-            font.family: "SF Pro Rounded"
+            font.family: ShellTheme.fontFamily
             font.pixelSize: 11
             font.weight: Font.Medium
         }

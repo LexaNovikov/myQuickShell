@@ -10,6 +10,7 @@ import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Quickshell.Wayland
+import "theme"
 
 ShellRoot {
     id: shellRoot
@@ -38,7 +39,15 @@ ShellRoot {
     readonly property color panelFieldColor: panelBlurEnabled ? panelInsetColor : "#090909"
     readonly property color panelPopupColor: panelBlurEnabled ? Qt.rgba(0, 0, 0, 0.45) : "#080808"
     property string selectedWallpaper: ""
+    property string wallpaperDirectory: ""
+    property string resolvedWallpaperDirectory: ""
+    property var wallpapers: []
+    property string wallpaperDirectoryError: ""
+    readonly property bool wallpaperCatalogBusy: wallpaperCatalog.running
+    signal wallpaperCatalogFinished(bool success)
+    readonly property bool wallpaperApplyBusy: wallpaperApplyCommand.running
     property bool smartPaletteEnabled: false
+    property var personalizationSettings: ({})
     property bool nightModeForced: false
     property bool nightModeScheduleEnabled: false
     property int nightModeTemperature: 5600
@@ -221,6 +230,137 @@ ShellRoot {
         else if (source.desktop) source.desktop.execute()
     }
 
+    function validAccent(value) {
+        return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+    }
+
+    function loadPersonalizationSettings() {
+        try {
+            const settings = JSON.parse(personalizationSettingsFile.text().trim() || "{}")
+            personalizationSettings = settings
+            ShellTheme.fontFamily = typeof settings.fontFamily === "string" && settings.fontFamily.trim()
+                ? settings.fontFamily.trim() : ShellTheme.defaultFontFamily
+            if (validAccent(settings.accent))
+                accentColor = settings.accent.toLowerCase()
+            selectedWallpaper = typeof settings.wallpaper === "string" ? settings.wallpaper : ""
+            wallpaperDirectory = typeof settings.wallpaperDirectory === "string" ? settings.wallpaperDirectory : ""
+            smartPaletteEnabled = settings.smartPalette === true
+            panelBlurEnabled = settings.panelBlur === true
+            panelAccentBackground = settings.panelAccentBackground === true
+        } catch (error) {
+            console.warn("Could not read personalization settings:", error)
+        }
+    }
+
+    function savePersonalizationSettings() {
+        personalizationSettingsFile.setText(JSON.stringify(Object.assign({}, personalizationSettings, {
+            accent: accentColor,
+            fontFamily: ShellTheme.fontFamily,
+            wallpaper: selectedWallpaper,
+            wallpaperDirectory: wallpaperDirectory,
+            smartPalette: smartPaletteEnabled,
+            panelBlur: panelBlurEnabled,
+            panelAccentBackground: panelAccentBackground
+        }), null, 2))
+    }
+
+    function refreshWallpapers(directory: string) {
+        if (wallpaperCatalogBusy) return
+        wallpaperDirectoryError = ""
+        wallpaperCatalog.requestedDirectory = directory
+        wallpaperCatalog.command = [Quickshell.shellPath("wallpaper-helper.sh"), "catalog", directory]
+        wallpaperCatalog.running = true
+    }
+
+    function applyWallpaper(path: string) {
+        if (wallpaperApplyBusy || wallpaperCatalogBusy || !wallpapers.includes(path)) return
+        wallpaperDirectoryError = ""
+        wallpaperApplyCommand.targetPath = path
+        wallpaperApplyCommand.command = [Quickshell.shellPath("wallpaper-helper.sh"), "set",
+            path, "", resolvedWallpaperDirectory]
+        wallpaperApplyCommand.running = true
+    }
+
+    function updateAccentFromWallpaper(path: string) {
+        if (!path || wallpaperAccentQuery.running) return
+        wallpaperAccentQuery.targetPath = path
+        wallpaperAccentQuery.command = [Quickshell.shellPath("wallpaper-helper.sh"), "accent",
+            path, path.slice(0, path.lastIndexOf("/") + 1)]
+        wallpaperAccentQuery.running = true
+    }
+
+    FileView {
+        id: personalizationSettingsFile
+        path: Quickshell.shellPath("personalization.json")
+        blockLoading: true
+        atomicWrites: true
+        onSaveFailed: error => {
+            shellRoot.wallpaperDirectoryError = "Could not save personalization settings"
+        }
+    }
+
+    Process {
+        id: wallpaperCatalog
+        property string requestedDirectory: ""
+        stdout: StdioCollector { id: wallpaperCatalogOutput }
+        onExited: exitCode => {
+            if (exitCode !== 0) {
+                shellRoot.wallpaperDirectoryError = "Cannot open wallpaper folder"
+                shellRoot.wallpaperCatalogFinished(false)
+                return
+            }
+
+            const entries = wallpaperCatalogOutput.text.split("\0")
+            shellRoot.resolvedWallpaperDirectory = entries.shift()
+            entries.pop()
+            const previous = shellRoot.wallpapers
+            if (entries.length !== previous.length || entries.some((path, i) => path !== previous[i]))
+                shellRoot.wallpapers = entries
+
+            if (requestedDirectory !== shellRoot.wallpaperDirectory) {
+                shellRoot.wallpaperDirectory = requestedDirectory
+                shellRoot.savePersonalizationSettings()
+            }
+            shellRoot.wallpaperCatalogFinished(true)
+        }
+    }
+
+    Process {
+        id: wallpaperApplyCommand
+        property string targetPath: ""
+        stderr: StdioCollector { id: wallpaperApplyError }
+        onExited: exitCode => {
+            if (exitCode !== 0) {
+                shellRoot.wallpaperDirectoryError = wallpaperApplyError.text.trim().split("\n").pop()
+                    || "Could not apply wallpaper"
+                return
+            }
+            shellRoot.selectedWallpaper = targetPath
+            shellRoot.savePersonalizationSettings()
+            if (shellRoot.smartPaletteEnabled)
+                shellRoot.updateAccentFromWallpaper(targetPath)
+        }
+    }
+
+    Process {
+        id: wallpaperAccentQuery
+        property string targetPath: ""
+        stdout: StdioCollector { id: wallpaperAccentOutput }
+        onExited: exitCode => {
+            if (!shellRoot.smartPaletteEnabled) return
+            if (targetPath !== shellRoot.selectedWallpaper) {
+                Qt.callLater(() => shellRoot.updateAccentFromWallpaper(shellRoot.selectedWallpaper))
+                return
+            }
+
+            const accent = wallpaperAccentOutput.text.trim()
+            if (exitCode === 0 && shellRoot.validAccent(accent)) {
+                shellRoot.accentColor = accent.toLowerCase()
+                shellRoot.savePersonalizationSettings()
+            }
+        }
+    }
+
     FileView {
         id: notificationSettingsFile
         path: Quickshell.shellPath("notification-settings.json")
@@ -254,6 +394,8 @@ ShellRoot {
     }
 
     Component.onCompleted: {
+        loadPersonalizationSettings()
+        refreshWallpapers(wallpaperDirectory)
         selectedPlayer = playerSourceFile.text().trim()
         try {
             const settings = JSON.parse(notificationSettingsFile.text() || "{}")

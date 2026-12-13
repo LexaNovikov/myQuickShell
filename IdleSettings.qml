@@ -12,7 +12,11 @@ Scope {
     readonly property int maximumMinutes: 1440
     property var minutes: defaults
     property bool loaded: false
-    readonly property bool displayOff: offMonitor.enabled && offMonitor.isIdle
+    // Keep reactive enabled checks in QML. IdleMonitor.enabled can change
+    // during post-reload initialization without updating dependent bindings.
+    property bool dimIdle: false
+    property bool offIdle: false
+    readonly property bool displayOff: loaded && minutes.displayOff > 0 && offIdle
 
     function validMinutes(value) {
         return Number.isInteger(value) && value >= 0 && value <= maximumMinutes
@@ -54,12 +58,16 @@ Scope {
         id: dimMonitor
         enabled: idleSettings.loaded && idleSettings.minutes.dim > 0
         timeout: Math.max(1, idleSettings.minutes.dim) * 60
+        onIsIdleChanged: idleSettings.dimIdle = isIdle
+        onEnabledChanged: if (!enabled) idleSettings.dimIdle = false
     }
 
     IdleMonitor {
         id: offMonitor
         enabled: idleSettings.loaded && idleSettings.minutes.displayOff > 0
         timeout: Math.max(1, idleSettings.minutes.displayOff) * 60
+        onIsIdleChanged: idleSettings.offIdle = isIdle
+        onEnabledChanged: if (!enabled) idleSettings.offIdle = false
     }
 
     IdleMonitor {
@@ -120,9 +128,15 @@ Scope {
             running = true
         }
 
-        onExited: Qt.callLater(sync)
+        onStarted: console.info("Idle display power:", requestedOff ? "off" : "on")
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0)
+                console.warn("Idle display power command failed:", exitCode, exitStatus)
+            Qt.callLater(sync)
+        }
     }
 
+    onDimIdleChanged: console.info("Idle dim:", dimIdle)
     onDisplayOffChanged: displayPower.sync()
 
     Variants {
@@ -131,7 +145,8 @@ Scope {
         delegate: PanelWindow {
             required property var modelData
             screen: modelData
-            visible: dimMonitor.enabled && dimMonitor.isIdle && !idleSettings.displayOff
+            visible: idleSettings.loaded && idleSettings.minutes.dim > 0
+                && idleSettings.dimIdle && !idleSettings.displayOff
             anchors { top: true; bottom: true; left: true; right: true }
             color: "#99000000"
             exclusionMode: ExclusionMode.Ignore

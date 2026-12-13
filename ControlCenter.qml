@@ -8,6 +8,7 @@ import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Quickshell.Wayland
+import "theme"
 
 Rectangle {
     id: controlCenter
@@ -127,39 +128,52 @@ Rectangle {
     readonly property int bluetoothMenuHeight: 32 + 52 + 8 + bluetoothSavedBlockHeight + 8 + bluetoothNewBlockHeight
     readonly property int nightModeMenuHeight: 32 + nightModeMenu.implicitHeight
     readonly property int powerMenuHeight: 368
-    readonly property int personalizationMenuHeight: customAccentOpen ? 600 : 544
-    property var wallpapers: []
-    property string wallpaperDirectory: ""
-    property string selectedWallpaper: themeRoot.selectedWallpaper
-    property string personalizationMessage: ""
+    readonly property int personalizationMenuHeight: 544 + (customAccentOpen ? 56 : 0)
+        + (wallpaperDirectoryEditing ? wallpaperDirectoryEditor.implicitHeight + personalizationMenu.spacing : 0)
+        + (fontPickerOpen ? fontPicker.implicitHeight + personalizationMenu.spacing : 0)
+    readonly property var wallpapers: themeRoot.wallpapers
+    readonly property string selectedWallpaper: themeRoot.selectedWallpaper
     property string customAccentText: themeRoot.accentColor
-    property int wallpaperCarouselIndex: 0
-    property bool smartPaletteEnabled: themeRoot.smartPaletteEnabled
     property bool customAccentOpen: false
-    onSelectedWallpaperChanged: {
-        if (themeRoot.selectedWallpaper !== selectedWallpaper) {
-            themeRoot.selectedWallpaper = selectedWallpaper
-            return
+    property bool wallpaperDirectoryEditing: false
+    property bool wallpaperDirectorySaving: false
+    property bool fontPickerOpen: false
+    property var availableFonts: []
+    readonly property var matchingFonts: {
+        const query = fontSearch.text.trim().toLowerCase()
+        return availableFonts.filter(family => family.toLowerCase().includes(query))
+    }
+    onFontPickerOpenChanged: if (!fontPickerOpen) fontSearch.focus = false
+    onWallpaperDirectoryEditingChanged: {
+        if (!wallpaperDirectoryEditing) {
+            wallpaperDirectorySaving = false
+            wallpaperDirectoryField.focus = false
         }
-        let index = wallpapers.indexOf(selectedWallpaper)
+    }
+    onWallpapersChanged: {
+        wallpaperSlide.stop()
+        wallpaperCarousel.position = Math.max(0, wallpapers.indexOf(selectedWallpaper))
+    }
+    onSelectedWallpaperChanged: {
+        const index = wallpapers.indexOf(selectedWallpaper)
         if (index < 0) return
         wallpaperSlide.stop()
-        wallpaperCarouselIndex = index
-        wallpaperCarousel.position = index
-    }
-    onSmartPaletteEnabledChanged: {
-        if (themeRoot.smartPaletteEnabled !== smartPaletteEnabled)
-            themeRoot.smartPaletteEnabled = smartPaletteEnabled
+        wallpaperSlide.from = wallpaperCarousel.position
+        wallpaperSlide.to = wallpaperCarousel.position + wallpaperOffset(index, wallpaperCarousel.position)
+        wallpaperSlide.start()
     }
     Connections {
-        target: themeRoot
-        function onSelectedWallpaperChanged() {
-            if (controlCenter.selectedWallpaper === themeRoot.selectedWallpaper) return
-            controlCenter.selectedWallpaper = themeRoot.selectedWallpaper
+        target: controlCenter.themeRoot
+        function onWallpaperDirectoryChanged() {
+            wallpaperDirectoryField.text = controlCenter.themeRoot.wallpaperDirectory
         }
-        function onSmartPaletteEnabledChanged() {
-            if (controlCenter.smartPaletteEnabled !== themeRoot.smartPaletteEnabled)
-                controlCenter.smartPaletteEnabled = themeRoot.smartPaletteEnabled
+        function onWallpaperCatalogFinished(success) {
+            if (!controlCenter.wallpaperDirectorySaving) return
+            controlCenter.wallpaperDirectorySaving = false
+            if (success)
+                controlCenter.wallpaperDirectoryEditing = false
+            else
+                wallpaperDirectoryField.forceActiveFocus(Qt.OtherFocusReason)
         }
     }
     readonly property var accentPalette: ["#25d8a3", "#e993dc", "#e2aa76", "#ed414b"]
@@ -268,11 +282,6 @@ Rectangle {
         return name.substring(0, 17).trim() + "..."
     }
 
-    function wallpaperName(path) {
-        let parts = (path || "").split("/")
-        return parts.length > 0 ? parts[parts.length - 1] : ""
-    }
-
     function wallpaperOffset(index, position) {
         let count = wallpapers.length
         if (count < 2) return index - position
@@ -284,95 +293,75 @@ Rectangle {
 
     function toggleCustomAccent() {
         customAccentOpen = !customAccentOpen
-        if (customAccentOpen)
+        if (customAccentOpen) {
+            fontPickerOpen = false
             Qt.callLater(() => customAccentField.forceActiveFocus(Qt.MouseFocusReason))
-    }
-
-    function selectWallpaper(index, path) {
-        if (!path || wallpaperApplyCommand.running) return
-        let offset = wallpaperOffset(index, wallpaperCarousel.position)
-        wallpaperCarouselIndex = index
-        wallpaperSlide.stop()
-        wallpaperSlide.from = wallpaperCarousel.position
-        wallpaperSlide.to = wallpaperCarousel.position + offset
-        wallpaperSlide.start()
-        selectedWallpaper = path
-        savePersonalizationSettings()
-        applyWallpaper(path)
-    }
-
-    function validAccent(value) {
-        return /^#[0-9a-fA-F]{6}$/.test((value || "").trim())
-    }
-
-    function savePersonalizationSettings() {
-        personalizationSettingsFile.setText(JSON.stringify({
-            accent: themeRoot.accentColor,
-            wallpaper: selectedWallpaper,
-            smartPalette: smartPaletteEnabled,
-            panelBlur: themeRoot.panelBlurEnabled,
-            panelAccentBackground: themeRoot.panelAccentBackground
-        }, null, 2))
-    }
-
-    function loadPersonalizationSettings() {
-        let contents = personalizationSettingsFile.text().trim()
-        if (contents === "") return
-        try {
-            let settings = JSON.parse(contents)
-            if (validAccent(settings.accent || "")) {
-                themeRoot.accentColor = settings.accent.toLowerCase()
-                customAccentText = themeRoot.accentColor
-            }
-            selectedWallpaper = settings.wallpaper || ""
-            smartPaletteEnabled = settings.smartPalette === true
-            themeRoot.panelBlurEnabled = settings.panelBlur === true
-            themeRoot.panelAccentBackground = settings.panelAccentBackground === true
-            if (selectedWallpaper !== "")
-                wallpaperRestoreDelay.restart()
-        } catch (error) {
-            personalizationMessage = "Could not read personalization settings"
         }
     }
 
     function setAccent(value) {
-        let accent = (value || "").trim()
-        if (!validAccent(accent)) {
-            personalizationMessage = "Use a color like #25d8a3"
-            return
-        }
+        const accent = value.trim()
+        if (!themeRoot.validAccent(accent)) return
+
         themeRoot.accentColor = accent.toLowerCase()
-        smartPaletteEnabled = false
+        themeRoot.smartPaletteEnabled = false
         customAccentOpen = false
         customAccentText = themeRoot.accentColor
-        personalizationMessage = "Accent updated"
-        savePersonalizationSettings()
-    }
-
-    function refreshWallpapers() {
-        if (!wallpaperDirectoryQuery.running) wallpaperDirectoryQuery.running = true
-        if (!wallpaperListQuery.running) wallpaperListQuery.running = true
-    }
-
-    function applyWallpaper(path) {
-        if (!path || wallpaperApplyCommand.running) return
-        personalizationMessage = "Applying wallpaper…"
-        wallpaperApplyCommand.targetPath = path
-        wallpaperApplyCommand.command = [Quickshell.shellPath("wallpaper-helper.sh"), "set", path]
-        wallpaperApplyCommand.running = true
+        themeRoot.savePersonalizationSettings()
     }
 
     function toggleSmartPalette() {
-        smartPaletteEnabled = !smartPaletteEnabled
-        savePersonalizationSettings()
-        if (smartPaletteEnabled && selectedWallpaper !== "")
-            updateAccentFromWallpaper(selectedWallpaper)
+        themeRoot.smartPaletteEnabled = !themeRoot.smartPaletteEnabled
+        themeRoot.savePersonalizationSettings()
+        if (themeRoot.smartPaletteEnabled)
+            themeRoot.updateAccentFromWallpaper(selectedWallpaper)
     }
 
-    function updateAccentFromWallpaper(path) {
-        if (!path || wallpaperAccentQuery.running) return
-        wallpaperAccentQuery.command = [Quickshell.shellPath("wallpaper-helper.sh"), "accent", path]
-        wallpaperAccentQuery.running = true
+    function toggleWallpaperDirectoryEditor() {
+        wallpaperDirectoryEditing = !wallpaperDirectoryEditing
+        if (wallpaperDirectoryEditing) {
+            fontPickerOpen = false
+            wallpaperDirectoryField.text = themeRoot.wallpaperDirectory
+            Qt.callLater(() => {
+                if (wallpaperDirectoryEditing)
+                    wallpaperDirectoryField.forceActiveFocus(Qt.OtherFocusReason)
+            })
+        }
+    }
+
+    function saveWallpaperDirectory() {
+        if (themeRoot.wallpaperCatalogBusy) return
+
+        wallpaperDirectorySaving = true
+        themeRoot.refreshWallpapers(wallpaperDirectoryField.text.trim())
+    }
+
+    function toggleFontPicker() {
+        if (fontPickerOpen) {
+            fontPickerOpen = false
+            return
+        }
+        customAccentOpen = false
+        wallpaperDirectoryEditing = false
+
+        const defaultFamily = ShellTheme.defaultFontFamily
+        const installed = Qt.fontFamilies().filter(family => family !== defaultFamily)
+        installed.sort((a, b) => a.localeCompare(b))
+        availableFonts = [defaultFamily, ...installed]
+        fontSearch.clear()
+        fontPickerOpen = true
+        fontList.positionViewAtBeginning()
+        fontList.currentIndex = 0
+        Qt.callLater(() => {
+            if (fontPickerOpen)
+                fontSearch.forceActiveFocus(Qt.OtherFocusReason)
+        })
+    }
+
+    function selectFont(family: string) {
+        ShellTheme.fontFamily = family
+        themeRoot.savePersonalizationSettings()
+        fontPickerOpen = false
     }
 
     function openPersonalizationMenu() {
@@ -383,7 +372,9 @@ Rectangle {
         powerMenuOpen = false
         personalizationMenuOpen = true
         customAccentOpen = false
-        refreshWallpapers()
+        wallpaperDirectoryEditing = false
+        fontPickerOpen = false
+        themeRoot.refreshWallpapers(themeRoot.wallpaperDirectory)
     }
 
     function splitNmcli(line) {
@@ -1140,103 +1131,23 @@ Rectangle {
         onTriggered: if (!bluetoothScanCommand.running) bluetoothScanCommand.running = true
     }
 
-    FileView {
-        id: personalizationSettingsFile
-        path: Quickshell.shellPath("personalization.json")
-        blockLoading: true
-        atomicWrites: true
-        printErrors: false
-    }
-
-    Process {
-        id: wallpaperDirectoryQuery
-        command: [Quickshell.shellPath("wallpaper-helper.sh"), "directory"]
-        stdout: StdioCollector {
-            onStreamFinished: controlCenter.wallpaperDirectory = this.text.trim()
-        }
-    }
-
-    Process {
-        id: wallpaperListQuery
-        command: [Quickshell.shellPath("wallpaper-helper.sh"), "list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let paths = []
-                let lines = this.text.trim().split("\n")
-                for (let i = 0; i < lines.length; ++i) {
-                    let path = lines[i].trim()
-                    if (path !== "") paths.push(path)
-                }
-                let previous = controlCenter.wallpapers
-                let changed = paths.length !== previous.length
-                for (let i = 0; !changed && i < paths.length; ++i)
-                    changed = paths[i] !== previous[i]
-                if (!changed) return
-                controlCenter.wallpapers = paths
-                let selectedIndex = paths.indexOf(controlCenter.selectedWallpaper)
-                controlCenter.wallpaperCarouselIndex = selectedIndex >= 0 ? selectedIndex : 0
-                wallpaperSlide.stop()
-                wallpaperCarousel.position = controlCenter.wallpaperCarouselIndex
-            }
-        }
-    }
-
-    Process {
-        id: wallpaperAccentQuery
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let accent = this.text.trim()
-                if (!controlCenter.validAccent(accent)) return
-                themeRoot.accentColor = accent.toLowerCase()
-                controlCenter.customAccentText = themeRoot.accentColor
-                controlCenter.personalizationMessage = "Palette updated from wallpaper"
-                controlCenter.savePersonalizationSettings()
-            }
-        }
-    }
-
     Timer {
-        id: wallpaperRestoreDelay
         interval: 700
+        running: true
         onTriggered: {
-            if (controlCenter.selectedWallpaper === "" || !hostWindow.modelData)
-                return
+            const path = controlCenter.selectedWallpaper
+            const screen = controlCenter.hostWindow.modelData
+            if (path === "" || !screen) return
+
             wallpaperRestoreCommand.command = [
                 Quickshell.shellPath("wallpaper-helper.sh"), "set",
-                controlCenter.selectedWallpaper, hostWindow.modelData.name
+                path, screen.name, path.slice(0, path.lastIndexOf("/") + 1)
             ]
             wallpaperRestoreCommand.running = true
         }
     }
 
     Process { id: wallpaperRestoreCommand }
-
-    Process {
-        id: wallpaperApplyCommand
-        property string targetPath: ""
-        property string errorText: ""
-        stderr: StdioCollector {
-            onStreamFinished: wallpaperApplyCommand.errorText = this.text.trim()
-        }
-        onRunningChanged: {
-            if (running) errorText = ""
-        }
-        onExited: (exitCode, exitStatus) => {
-            if (targetPath === "") return
-            if (exitCode === 0) {
-                controlCenter.selectedWallpaper = targetPath
-                controlCenter.personalizationMessage = "Wallpaper applied"
-                controlCenter.savePersonalizationSettings()
-                if (controlCenter.smartPaletteEnabled)
-                    controlCenter.updateAccentFromWallpaper(targetPath)
-            } else {
-                controlCenter.personalizationMessage = errorText !== ""
-                    ? errorText.split("\n").pop()
-                    : "Could not apply wallpaper"
-            }
-            targetPath = ""
-        }
-    }
 
     FileView {
         id: nightModeSettingsFile
@@ -1366,8 +1277,6 @@ Rectangle {
 
     Component.onCompleted: {
         loadNightModeSettings()
-        loadPersonalizationSettings()
-        refreshWallpapers()
         syncConnectivityFromRoot()
     }
 
@@ -1440,13 +1349,13 @@ Rectangle {
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "Wi-Fi"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize }
+                        Text { text: "Wi-Fi"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize }
                         Text {
                             width: 94
                             text: controlCenter.wifiEnabled
                                 ? (controlCenter.wifiSsid || controlCenter.wifiConnection || "Not connected")
                                 : "Off"
-                            color: "#888888"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            color: "#888888"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                             elide: Text.ElideRight
                         }
                     }
@@ -1495,12 +1404,12 @@ Rectangle {
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "Night mode"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize }
+                        Text { text: "Night mode"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize }
                         Text {
                             text: controlCenter.nightModeForced
                                 ? "On"
                                 : (controlCenter.nightModeScheduleEnabled ? "Scheduled" : "Off")
-                            color: "#888888"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            color: "#888888"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
                     }
                 }
@@ -1608,13 +1517,13 @@ Rectangle {
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "Bluetooth"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize }
+                        Text { text: "Bluetooth"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize }
                         Text {
                             width: 94
                             text: controlCenter.bluetoothEnabled
                                 ? (controlCenter.bluetoothCurrentName || "Not connected")
                                 : "Off"
-                            color: "#888888"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            color: "#888888"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                             elide: Text.ElideRight
                         }
                     }
@@ -1640,13 +1549,13 @@ Rectangle {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Mem"; color: "#ffffff"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: controlCenter.memoryUsedGiB.toFixed(1) + " Gib"
                             color: "#e8d79a"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                         }
                     }
 
@@ -1656,7 +1565,7 @@ Rectangle {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Proc"; color: "#ffffff"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -1664,7 +1573,7 @@ Rectangle {
                             color: controlCenter.processorUsage >= 85
                                 ? "#ff3048"
                                 : (controlCenter.processorUsage >= 60 ? "#f0c45e" : themeRoot.accentColor)
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                         }
                     }
 
@@ -1674,13 +1583,13 @@ Rectangle {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "Bat"; color: "#ffffff"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: controlCenter.batteryPresent ? controlCenter.batteryPercent : "—"
                             color: "#ffffff"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                         }
                     }
                 }
@@ -1690,7 +1599,7 @@ Rectangle {
                     visible: systemData.systemStatsError !== ""
                     text: "Data unavailable"
                     color: "#f0c45e"
-                    font.family: "SF Pro Rounded"; font.pixelSize: 12
+                    font.family: ShellTheme.fontFamily; font.pixelSize: 12
                 }
 
                 MouseArea {
@@ -1767,13 +1676,13 @@ Rectangle {
                         Text {
                             text: "Оформление"
                             color: "#ffffff"
-                            font.family: "SF Pro Rounded"; font.bold: true
+                            font.family: ShellTheme.fontFamily; font.bold: true
                             font.pixelSize: controlCenter.primaryFontSize
                         }
                         Text {
                             text: "Цвет и обои"
                             color: "#888888"
-                            font.family: "SF Pro Rounded"
+                            font.family: ShellTheme.fontFamily
                             font.pixelSize: controlCenter.secondaryFontSize
                         }
                     }
@@ -1792,7 +1701,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: "Уведомления · " + themeRoot.notificationHistory.length
                     color: "#ffffff"
-                    font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 14
+                    font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 14
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -1824,7 +1733,7 @@ Rectangle {
                 width: 96
                 text: controlCenter.audioStatusError === "" ? "Sound" : "Sound · offline"
                 color: controlCenter.audioStatusError === "" ? "#ffffff" : "#f0c45e"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
             Item {
                 id: outputDeviceSelector
@@ -1837,7 +1746,7 @@ Rectangle {
                     width: Math.min(implicitWidth, parent.width - 17)
                     text: controlCenter.compactAudioDeviceName(controlCenter.audioOutputName)
                     color: "#777777"; elide: Text.ElideRight
-                    font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                    font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     maximumLineCount: 1
                 }
 
@@ -1889,7 +1798,7 @@ Rectangle {
                 width: 42
                 horizontalAlignment: Text.AlignRight
                 text: controlCenter.audioOutputVolume + "%"
-                color: "#777777"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Slider {
@@ -1944,7 +1853,7 @@ Rectangle {
                 anchors { top: parent.top; left: parent.left; topMargin: 70; leftMargin: 16 }
                 width: 96
                 text: "Microphone"; color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
             Item {
                 id: inputDeviceSelector
@@ -1957,7 +1866,7 @@ Rectangle {
                     width: Math.min(implicitWidth, parent.width - 17)
                     text: controlCenter.compactAudioDeviceName(controlCenter.audioInputName)
                     color: "#777777"; elide: Text.ElideRight
-                    font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                    font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     maximumLineCount: 1
                 }
 
@@ -2009,7 +1918,7 @@ Rectangle {
                 width: 42
                 horizontalAlignment: Text.AlignRight
                 text: controlCenter.audioInputVolume + "%"
-                color: "#777777"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Slider {
@@ -2063,7 +1972,7 @@ Rectangle {
             Text {
                 anchors { top: parent.top; left: parent.left; topMargin: 128; leftMargin: 16 }
                 text: "Apps"; color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             Column {
@@ -2082,7 +1991,7 @@ Rectangle {
                             width: 120
                             text: audioAppRow.modelData.name
                             color: "#d0d0d0"; elide: Text.ElideRight
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
                         Slider {
                             id: appVolumeSlider
@@ -2130,7 +2039,7 @@ Rectangle {
                 anchors { top: parent.top; left: parent.left; topMargin: 153; leftMargin: 16 }
                 visible: controlCenter.audioApps.length === 0
                 text: "No active apps"
-                color: "#666666"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#666666"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
@@ -2184,7 +2093,7 @@ Rectangle {
                             color: parent.modelData.active ? "#ffffff" : "#999999"
                             elide: Text.ElideRight
                             font.bold: true
-                            font.family: "SF Pro Rounded"
+                            font.family: ShellTheme.fontFamily
                             font.pixelSize: controlCenter.secondaryFontSize
                         }
 
@@ -2265,7 +2174,7 @@ Rectangle {
                             color: parent.modelData.active ? "#ffffff" : "#999999"
                             elide: Text.ElideRight
                             font.bold: true
-                            font.family: "SF Pro Rounded"
+                            font.family: ShellTheme.fontFamily
                             font.pixelSize: controlCenter.secondaryFontSize
                         }
 
@@ -2341,7 +2250,7 @@ Rectangle {
             Item {
                 anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 12; leftMargin: 16; rightMargin: 16 }
                 height: 20
-                Text { text: "Brightness"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize; anchors.left: parent.left }
+                Text { text: "Brightness"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize; anchors.left: parent.left }
             }
 
             Slider {
@@ -2466,12 +2375,12 @@ Rectangle {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Palette"; color: "#ffffff"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Path/To/Palette"; color: "#666666"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                     }
                 }
             }
@@ -2509,7 +2418,7 @@ Rectangle {
                     Text {
                         anchors.centerIn: parent
                         text: "+"; color: "#050505"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 34
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 34
                     }
                     MouseArea {
                         cursorShape: Qt.PointingHandCursor
@@ -2541,7 +2450,7 @@ Rectangle {
             Text {
                 anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
                 text: "Custom color"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             TextField {
@@ -2550,7 +2459,7 @@ Rectangle {
                 width: 104; height: 30
                 text: controlCenter.customAccentText
                 color: "#ffffff"; placeholderText: "#25d8a3"; placeholderTextColor: "#666666"
-                font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                 horizontalAlignment: TextInput.AlignHCenter
                 selectByMouse: true; padding: 0
                 validator: RegularExpressionValidator { regularExpression: /^#[0-9a-fA-F]{6}$/ }
@@ -2569,7 +2478,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: "Apply"
                     color: customAccentField.acceptableInput ? "#050505" : "#777777"
-                    font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                    font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                 }
 
                 MouseArea {
@@ -2582,23 +2491,109 @@ Rectangle {
         }
 
         Rectangle {
+            id: wallpaperDirectoryHeader
             width: parent.width; height: 52; radius: 26; color: themeRoot.panelCardColor
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width - 28
-                spacing: 0
+
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Wallpaper"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                    text: "Wallpaper"; color: "#ffffff"
+                    font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                 }
-                Text {
-                    width: parent.width
-                    text: controlCenter.wallpaperDirectory || "Wallpaper directory"
-                    color: "#666666"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: wallpaperDirectoryPath.implicitHeight
+                    spacing: 4
+
+                    Text {
+                        id: wallpaperDirectoryPath
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, Math.min(implicitWidth, wallpaperDirectoryHeader.width - 56))
+                        text: controlCenter.themeRoot.resolvedWallpaperDirectory
+                            || controlCenter.themeRoot.wallpaperDirectory || "Wallpaper folder"
+                        color: "#666666"
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
+                        elide: Text.ElideMiddle
+                    }
+
+                    EditButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        hoverColor: controlCenter.themeRoot.panelInsetHoverColor
+                        Accessible.name: "Edit wallpaper folder"
+                        onClicked: controlCenter.toggleWallpaperDirectoryEditor()
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            id: wallpaperDirectoryEditor
+            width: parent.width
+            implicitHeight: 52
+            height: controlCenter.wallpaperDirectoryEditing ? implicitHeight : 0
+            visible: controlCenter.wallpaperDirectoryEditing || height > 0
+            clip: true
+            radius: 24
+            color: themeRoot.panelCardColor
+
+            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+            Text {
+                anchors { left: wallpaperDirectoryField.left; right: parent.right; rightMargin: 12; top: parent.top; topMargin: 3 }
+                text: controlCenter.themeRoot.wallpaperDirectoryError
+                visible: text !== ""
+                color: "#ed7575"
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
+                elide: Text.ElideRight
+            }
+
+            TextField {
+                id: wallpaperDirectoryField
+                anchors {
+                    left: parent.left; leftMargin: 8
+                    right: saveWallpaperDirectory.left; rightMargin: 8
+                    verticalCenter: parent.verticalCenter
+                    verticalCenterOffset: controlCenter.themeRoot.wallpaperDirectoryError ? 7 : 0
+                }
+                height: 30
+                Accessible.name: "Wallpaper folder"
+                placeholderText: controlCenter.themeRoot.resolvedWallpaperDirectory || "/path/to/wallpapers"
+                placeholderTextColor: "#888888"
+                color: "#ffffff"
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
+                selectByMouse: true
+                leftPadding: 8; rightPadding: 8; topPadding: 0; bottomPadding: 0
+                background: Rectangle {
+                    radius: 14
+                    color: controlCenter.themeRoot.panelFieldColor
+                    border.color: wallpaperDirectoryField.activeFocus ? controlCenter.themeRoot.accentColor : "#303030"
+                }
+                onAccepted: controlCenter.saveWallpaperDirectory()
+                Keys.onEscapePressed: controlCenter.wallpaperDirectoryEditing = false
+            }
+
+            Button {
+                id: saveWallpaperDirectory
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: wallpaperDirectoryField.verticalCenter }
+                width: 58; height: 28
+                text: "Save"
+                enabled: !controlCenter.themeRoot.wallpaperCatalogBusy
+                font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize; font.bold: true
+                contentItem: Text {
+                    text: saveWallpaperDirectory.text
+                    font: saveWallpaperDirectory.font
+                    color: saveWallpaperDirectory.enabled ? "#050505" : "#888888"
                     horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideMiddle
+                    verticalAlignment: Text.AlignVCenter
                 }
+                background: Rectangle {
+                    radius: 14
+                    color: saveWallpaperDirectory.enabled ? controlCenter.themeRoot.accentColor : "#262626"
+                }
+                onClicked: controlCenter.saveWallpaperDirectory()
             }
         }
 
@@ -2651,7 +2646,7 @@ Rectangle {
 
                         Image {
                             anchors.fill: parent
-                            source: wallpaperCard.modelData
+                            source: "file://" + wallpaperCard.modelData.split("/").map(encodeURIComponent).join("/")
                             sourceSize.width: 540
                             sourceSize.height: 304
                             fillMode: Image.PreserveAspectCrop
@@ -2676,7 +2671,7 @@ Rectangle {
                         id: wallpaperMouse
                         anchors.fill: parent
                         z: 4
-                        onClicked: controlCenter.selectWallpaper(parent.index, parent.modelData)
+                        onClicked: controlCenter.themeRoot.applyWallpaper(wallpaperCard.modelData)
                     }
                 }
             }
@@ -2685,7 +2680,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: controlCenter.wallpapers.length === 0
                 text: "No images in the wallpaper folder"
-                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
 
@@ -2695,18 +2690,18 @@ Rectangle {
             Text {
                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 text: "Smart Palette"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
                 anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                 width: 48; height: 28; radius: 14
-                color: controlCenter.smartPaletteEnabled ? themeRoot.accentColor : "#303030"
+                color: themeRoot.smartPaletteEnabled ? themeRoot.accentColor : "#303030"
                 Behavior on color { ColorAnimation { duration: 180 } }
 
                 Rectangle {
                     width: 24; height: 24; radius: 12; color: "#ffffff"
-                    x: controlCenter.smartPaletteEnabled ? parent.width - width - 2 : 2
+                    x: themeRoot.smartPaletteEnabled ? parent.width - width - 2 : 2
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 }
@@ -2721,7 +2716,7 @@ Rectangle {
             Text {
                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 text: "Panel blur"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
@@ -2742,7 +2737,7 @@ Rectangle {
                     anchors.fill: parent
                     onClicked: {
                         themeRoot.panelBlurEnabled = !themeRoot.panelBlurEnabled
-                        controlCenter.savePersonalizationSettings()
+                        themeRoot.savePersonalizationSettings()
                     }
                 }
             }
@@ -2754,7 +2749,7 @@ Rectangle {
             Text {
                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 text: "Accent background"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
@@ -2775,7 +2770,7 @@ Rectangle {
                     anchors.fill: parent
                     onClicked: {
                         themeRoot.panelAccentBackground = !themeRoot.panelAccentBackground
-                        controlCenter.savePersonalizationSettings()
+                        themeRoot.savePersonalizationSettings()
                     }
                 }
             }
@@ -2784,14 +2779,106 @@ Rectangle {
         Rectangle {
             width: parent.width; height: 36; radius: 18; color: themeRoot.panelCardColor
             Text {
+                id: fontLabel
                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 text: "Font"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
             Text {
-                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                text: "SF Pro Rounded"
-                color: "#777777"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                anchors { right: editFont.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                width: Math.max(0, Math.min(implicitWidth, editFont.x - fontLabel.x - fontLabel.width - 18))
+                text: ShellTheme.fontFamily
+                color: "#777777"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
+                elide: Text.ElideRight
+            }
+            EditButton {
+                id: editFont
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                hoverColor: controlCenter.themeRoot.panelInsetHoverColor
+                Accessible.name: "Choose interface font"
+                onClicked: controlCenter.toggleFontPicker()
+            }
+        }
+
+        Rectangle {
+            id: fontPicker
+            width: parent.width
+            implicitHeight: 120
+            height: controlCenter.fontPickerOpen ? implicitHeight : 0
+            visible: controlCenter.fontPickerOpen || height > 0
+            clip: true
+            radius: 20
+            color: controlCenter.themeRoot.panelCardColor
+            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+            TextField {
+                id: fontSearch
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 8 }
+                height: 30
+                Accessible.name: "Search fonts"
+                placeholderText: "Search fonts"
+                placeholderTextColor: "#888888"
+                color: "#ffffff"
+                font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
+                selectByMouse: true
+                leftPadding: 10; rightPadding: 10; topPadding: 0; bottomPadding: 0
+                background: Rectangle {
+                    radius: 15
+                    color: controlCenter.themeRoot.panelFieldColor
+                    border.color: fontSearch.activeFocus ? controlCenter.themeRoot.accentColor : "#303030"
+                }
+                onTextEdited: {
+                    fontList.currentIndex = controlCenter.matchingFonts.length ? 0 : -1
+                    fontList.positionViewAtBeginning()
+                }
+                onAccepted: {
+                    const family = controlCenter.matchingFonts[fontList.currentIndex]
+                    if (family)
+                        controlCenter.selectFont(family)
+                }
+                Keys.onEscapePressed: controlCenter.fontPickerOpen = false
+                Keys.onDownPressed: fontList.incrementCurrentIndex()
+                Keys.onUpPressed: fontList.decrementCurrentIndex()
+            }
+
+            ListView {
+                id: fontList
+                anchors { top: fontSearch.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8; topMargin: 4 }
+                model: controlCenter.matchingFonts
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                delegate: ItemDelegate {
+                    id: fontChoice
+                    required property string modelData
+                    required property int index
+                    width: fontList.width - 8
+                    height: 34
+                    text: modelData === ShellTheme.defaultFontFamily ? modelData + " (default)" : modelData
+                    highlighted: index === fontList.currentIndex
+                    font.family: modelData; font.pixelSize: controlCenter.secondaryFontSize
+                    onClicked: controlCenter.selectFont(modelData)
+                    contentItem: Text {
+                        text: fontChoice.text; font: fontChoice.font
+                        color: fontChoice.modelData === ShellTheme.fontFamily ? controlCenter.themeRoot.accentColor : "#ffffff"
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 12
+                        color: fontChoice.highlighted || fontChoice.hovered
+                            ? controlCenter.themeRoot.panelInsetHoverColor : "transparent"
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: fontList.count === 0
+                    text: "No matching fonts"
+                    color: "#888888"
+                    font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
+                }
             }
         }
 
@@ -2845,13 +2932,13 @@ Rectangle {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Memory"; color: "#ffffff"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: controlCenter.memoryUsedGiB.toFixed(1) + " Gib"
                         color: "#e8d79a"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     }
                 }
 
@@ -2861,13 +2948,13 @@ Rectangle {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Battery"; color: "#ffffff"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: controlCenter.batteryPresent ? controlCenter.batteryPercent + " %" : "—"
                         color: "#777777"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     }
                 }
 
@@ -2877,7 +2964,7 @@ Rectangle {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Processor"; color: "#ffffff"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -2885,7 +2972,7 @@ Rectangle {
                         color: controlCenter.processorUsage >= 85
                             ? "#ff3048"
                             : (controlCenter.processorUsage >= 60 ? "#f0c45e" : themeRoot.accentColor)
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     }
                 }
             }
@@ -2897,7 +2984,7 @@ Rectangle {
             Text {
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
                 text: "Power mode"; color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             Row {
@@ -2922,7 +3009,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: parent.modelData.label
                             color: parent.selected ? "#050505" : "#8a8a8a"
-                            font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                            font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         }
 
                         MouseArea {
@@ -2944,13 +3031,13 @@ Rectangle {
                     ? "Charging"
                     : (controlCenter.batteryStatus === "full" ? "Fully charged" : "Battery")
                 color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
             Text {
                 anchors { top: parent.top; right: parent.right; topMargin: 13; rightMargin: 16 }
                 text: controlCenter.batteryPresent ? controlCenter.batteryPercent + "%" : "—"
                 color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
@@ -2967,7 +3054,7 @@ Rectangle {
                 anchors { left: parent.left; bottom: parent.bottom; leftMargin: 16; bottomMargin: 12 }
                 text: controlCenter.batteryTimeText()
                 color: "#777777"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
 
@@ -2977,13 +3064,13 @@ Rectangle {
             Text {
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
                 text: "Battery draining"; color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
             Text {
                 anchors { top: parent.top; right: parent.right; topMargin: 12; rightMargin: 16 }
                 text: controlCenter.batteryPresent ? controlCenter.batteryHealth + "%" : "—"
                 color: "#ffffff"
-                font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
 
             Rectangle {
@@ -3041,23 +3128,23 @@ Rectangle {
                     text: controlCenter.wifiEnabled
                         ? (controlCenter.wifiSsid || controlCenter.wifiConnection || "Not connected")
                         : "Wi-Fi is off"
-                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                    color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter; spacing: 22
                     visible: controlCenter.wifiActionMessage === ""
                         && controlCenter.wifiEnabled
                         && (controlCenter.wifiSsid !== "" || controlCenter.wifiConnection !== "")
-                    Text { text: "Ip : " + controlCenter.wifiIp; color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize }
-                    Text { text: controlCenter.wifiSignal + " %"; color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize }
-                    Text { text: controlCenter.wifiBand; color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize }
+                    Text { text: "Ip : " + controlCenter.wifiIp; color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize }
+                    Text { text: controlCenter.wifiSignal + " %"; color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize }
+                    Text { text: controlCenter.wifiBand; color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: controlCenter.wifiActionMessage !== ""
                     width: 300
                     text: controlCenter.wifiActionMessage
-                    color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                    color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }
@@ -3077,7 +3164,7 @@ Rectangle {
             Text {
                 id: savedNetworksTitle
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
-                text: "Saved"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                text: "Saved"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             ListView {
@@ -3099,7 +3186,7 @@ Rectangle {
                         anchors { left: parent.left; leftMargin: 10; right: savedNetworkStatus.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         text: savedNetworkRow.modelData.name
                         color: "#aaaaaa"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         elide: Text.ElideRight
                     }
 
@@ -3109,7 +3196,7 @@ Rectangle {
                         width: 92
                         text: savedNetworkRow.connectingNetwork ? "Connecting…" : (savedNetworkRow.activeNetwork ? "Connected" : "")
                         color: "#3f3f3f"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 11
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
@@ -3140,7 +3227,7 @@ Rectangle {
             Text {
                 anchors { top: savedNetworksTitle.bottom; left: parent.left; topMargin: 8; leftMargin: 16 }
                 visible: controlCenter.wifiAvailableSavedNetworks.length === 0
-                text: "No saved networks nearby"; color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                text: "No saved networks nearby"; color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
 
@@ -3151,7 +3238,7 @@ Rectangle {
             Text {
                 id: newNetworksTitle
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
-                text: "New connection"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                text: "New connection"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             ListView {
@@ -3171,7 +3258,7 @@ Rectangle {
                     Text {
                         anchors { left: parent.left; leftMargin: 10; right: newNetworkStatus.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         text: newNetworkRow.modelData.ssid
-                        color: "#aaaaaa"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        color: "#aaaaaa"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         elide: Text.ElideRight
                     }
 
@@ -3181,7 +3268,7 @@ Rectangle {
                         width: 92
                         text: newNetworkRow.connectingNetwork ? "Connecting…" : ""
                         color: "#3f3f3f"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 11
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
@@ -3213,7 +3300,7 @@ Rectangle {
                 anchors { top: newNetworksTitle.bottom; left: parent.left; topMargin: 8; leftMargin: 16 }
                 visible: controlCenter.wifiNewNetworks.length === 0
                 text: controlCenter.wifiEnabled ? "No new networks" : "Turn Wi-Fi on to scan"
-                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
     }
@@ -3261,7 +3348,7 @@ Rectangle {
                     text: controlCenter.bluetoothEnabled
                         ? (controlCenter.bluetoothCurrentName || "Not connected")
                         : "Bluetooth is off"
-                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                    color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter; spacing: 22
@@ -3269,12 +3356,12 @@ Rectangle {
                         && controlCenter.bluetoothCurrentAddress !== ""
                     Text {
                         text: controlCenter.bluetoothCurrentType
-                        color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     }
                     Text {
                         visible: controlCenter.bluetoothCurrentBattery >= 0
                         text: controlCenter.bluetoothCurrentBattery + " %"
-                        color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                     }
                 }
                 Text {
@@ -3282,7 +3369,7 @@ Rectangle {
                     visible: controlCenter.bluetoothActionMessage !== ""
                     width: 280
                     text: controlCenter.bluetoothActionMessage
-                    color: "#707070"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                    color: "#707070"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }
@@ -3302,7 +3389,7 @@ Rectangle {
             Text {
                 id: savedBluetoothTitle
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
-                text: "Saved"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                text: "Saved"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             ListView {
@@ -3323,7 +3410,7 @@ Rectangle {
                     Text {
                         anchors { left: parent.left; leftMargin: 10; right: savedBluetoothStatus.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         text: savedBluetoothRow.modelData.name
-                        color: "#aaaaaa"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        color: "#aaaaaa"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         elide: Text.ElideRight
                     }
 
@@ -3335,7 +3422,7 @@ Rectangle {
                             ? (savedBluetoothRow.connectedDevice ? "Disconnecting…" : "Connecting…")
                             : (savedBluetoothRow.connectedDevice ? "Connected" : "")
                         color: "#3f3f3f"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 11
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
@@ -3367,7 +3454,7 @@ Rectangle {
                 anchors { top: savedBluetoothTitle.bottom; left: parent.left; topMargin: 8; leftMargin: 16 }
                 visible: controlCenter.bluetoothSavedDevices.length === 0
                 text: "No saved devices"
-                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
 
@@ -3378,7 +3465,7 @@ Rectangle {
             Text {
                 id: newBluetoothTitle
                 anchors { top: parent.top; left: parent.left; topMargin: 12; leftMargin: 16 }
-                text: "New pair"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                text: "New pair"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
             }
 
             ListView {
@@ -3398,7 +3485,7 @@ Rectangle {
                     Text {
                         anchors { left: parent.left; leftMargin: 10; right: newBluetoothStatus.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         text: newBluetoothRow.modelData.name
-                        color: "#aaaaaa"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                        color: "#aaaaaa"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                         elide: Text.ElideRight
                     }
 
@@ -3408,7 +3495,7 @@ Rectangle {
                         width: 92
                         text: newBluetoothRow.pairingDevice ? "Pairing…" : ""
                         color: "#3f3f3f"
-                        font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 11
+                        font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
@@ -3440,7 +3527,7 @@ Rectangle {
                 anchors { top: newBluetoothTitle.bottom; left: parent.left; topMargin: 8; leftMargin: 16 }
                 visible: controlCenter.bluetoothNewDevices.length === 0
                 text: controlCenter.bluetoothEnabled ? "No new devices" : "Turn Bluetooth on to scan"
-                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
             }
         }
     }
@@ -3465,7 +3552,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "Night mode"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 18
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 18
             }
         }
 
@@ -3476,7 +3563,7 @@ Rectangle {
             Text {
                 anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 13 }
                 text: "Warmness · " + controlCenter.nightModeTemperature + " K"
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 16
             }
 
             Slider {
@@ -3549,8 +3636,8 @@ Rectangle {
             Column {
                 anchors { left: nightScheduleSwitch.right; leftMargin: 52; verticalCenter: nightScheduleSwitch.verticalCenter }
                 spacing: 1
-                Text { text: "From"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
-                Text { text: "To"; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15 }
+                Text { text: "From"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 15 }
+                Text { text: "To"; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 15 }
             }
 
             Column {
@@ -3561,7 +3648,7 @@ Rectangle {
                     id: nightFromField
                     width: 88; height: 22
                     text: controlCenter.nightModeFrom.slice(0, 5)
-                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                    color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 15
                     horizontalAlignment: TextInput.AlignHCenter
                     selectByMouse: true; padding: 0
                     inputMethodHints: Qt.ImhPreferNumbers
@@ -3586,7 +3673,7 @@ Rectangle {
                     id: nightToField
                     width: 88; height: 22
                     text: controlCenter.nightModeTo.slice(0, 5)
-                    color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                    color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 15
                     horizontalAlignment: TextInput.AlignHCenter
                     selectByMouse: true; padding: 0
                     inputMethodHints: Qt.ImhPreferNumbers
@@ -3613,7 +3700,7 @@ Rectangle {
                 visible: controlCenter.nightModeError !== ""
                 width: parent.width - 24
                 text: controlCenter.nightModeError
-                color: "#777777"; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize
+                color: "#777777"; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize
                 horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             }
         }
@@ -3633,13 +3720,13 @@ Rectangle {
                     Text {
                         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                         text: "Idle timeout"
-                        color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16
+                        color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 16
                     }
 
                     Text {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         text: "Minutes · 0 = off"
-                        color: "#a0a0a0"; font.family: "SF Pro Rounded"; font.pixelSize: 13
+                        color: "#a0a0a0"; font.family: ShellTheme.fontFamily; font.pixelSize: 13
                     }
                 }
 
@@ -3659,7 +3746,7 @@ Rectangle {
                         Text {
                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                             text: idleRow.modelData.label
-                            color: "#ffffff"; font.family: "SF Pro Rounded"; font.pixelSize: 15
+                            color: "#ffffff"; font.family: ShellTheme.fontFamily; font.pixelSize: 15
                         }
 
                         TextField {
@@ -3669,7 +3756,7 @@ Rectangle {
                             width: 76; height: 32
                             text: savedMinutes.toString()
                             color: "#ffffff"
-                            font.family: "SF Pro Rounded"; font.pixelSize: 15; font.bold: true
+                            font.family: ShellTheme.fontFamily; font.pixelSize: 15; font.bold: true
                             horizontalAlignment: TextInput.AlignHCenter
                             verticalAlignment: TextInput.AlignVCenter
                             selectByMouse: true
@@ -3753,7 +3840,7 @@ Rectangle {
                 anchors { top: parent.top; left: parent.left; topMargin: 14; leftMargin: 16 }
                 width: parent.width - 32
                 text: "Connect to " + controlCenter.wifiPendingSsid
-                color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.primaryFontSize
+                color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.primaryFontSize
                 elide: Text.ElideRight
             }
 
@@ -3765,7 +3852,7 @@ Rectangle {
                 echoMode: TextInput.Password
                 color: "#ffffff"
                 placeholderTextColor: "#666666"
-                font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.secondaryFontSize
+                font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.secondaryFontSize
                 enabled: controlCenter.wifiPasswordPromptOpen
                 focus: controlCenter.wifiPasswordPromptOpen
                 selectByMouse: true
@@ -3782,13 +3869,13 @@ Rectangle {
                 Rectangle {
                     width: 58; height: 26; radius: 13; color: "transparent"
                     border.width: 1; border.color: "#404040"
-                    Text { anchors.centerIn: parent; text: "Cancel"; color: "#aaaaaa"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize }
+                    Text { anchors.centerIn: parent; text: "Cancel"; color: "#aaaaaa"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize }
                     MouseArea { cursorShape: Qt.PointingHandCursor; anchors.fill: parent; onClicked: controlCenter.wifiPasswordPromptOpen = false }
                 }
 
                 Rectangle {
                     width: 66; height: 26; radius: 13; color: themeRoot.accentColor
-                    Text { anchors.centerIn: parent; text: "Connect"; color: "#050505"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: controlCenter.smallFontSize }
+                    Text { anchors.centerIn: parent; text: "Connect"; color: "#050505"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: controlCenter.smallFontSize }
                     MouseArea {
                         cursorShape: Qt.PointingHandCursor
                         anchors.fill: parent

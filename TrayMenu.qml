@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
+import "theme"
 
 PopupWindow {
     id: trayMenu
@@ -100,7 +101,7 @@ PopupWindow {
                         anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         text: trayMenu.menuDepth > 0 ? "‹  " + trayMenu.menuTitle : trayMenu.menuTitle
                         color: "#777777"
-                        font.family: "SF Pro Rounded"
+                        font.family: ShellTheme.fontFamily
                         font.bold: true
                         font.pixelSize: 12
                         elide: Text.ElideRight
@@ -160,7 +161,7 @@ PopupWindow {
                                 anchors { left: parent.left; leftMargin: menuEntry.modelData.icon !== "" ? 34 : 12; right: entryMark.left; rightMargin: 7; verticalCenter: parent.verticalCenter }
                                 text: menuEntry.modelData.text
                                 color: menuEntry.modelData.enabled ? "#eeeeee" : "#666666"
-                                font.family: "SF Pro Rounded"
+                                font.family: ShellTheme.fontFamily
                                 font.pixelSize: 15
                                 elide: Text.ElideRight
                             }
@@ -172,7 +173,7 @@ PopupWindow {
                                     : (menuEntry.modelData.buttonType !== QsMenuButtonType.None
                                         && menuEntry.modelData.checkState === Qt.Checked ? "✓" : "")
                                 color: trayMenu.accentColor
-                                font.family: "SF Pro Rounded"
+                                font.family: ShellTheme.fontFamily
                                 font.bold: true
                                 font.pixelSize: 16
                             }

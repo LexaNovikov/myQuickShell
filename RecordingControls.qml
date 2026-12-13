@@ -1,4 +1,5 @@
 import QtQuick
+import "theme"
 
 Item {
     id: controls
@@ -48,7 +49,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: controls.durationText()
                     color: "#ffffff"
-                    font.family: "SF Pro Rounded"
+                    font.family: ShellTheme.fontFamily
                     font.bold: true
                     font.pixelSize: 14
                 }

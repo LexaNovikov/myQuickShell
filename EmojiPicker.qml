@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "theme"
 
 PanelWindow {
     id: picker
@@ -249,7 +250,7 @@ PanelWindow {
                 anchors { left: parent.left; top: parent.top; leftMargin: 19; topMargin: 15 }
                 text: "Эмодзи"
                 color: "#ffffff"
-                font.family: "SF Pro Rounded"
+                font.family: ShellTheme.fontFamily
                 font.pixelSize: 18
                 font.bold: true
             }
@@ -258,7 +259,7 @@ PanelWindow {
                 anchors { right: parent.right; top: parent.top; rightMargin: 19; topMargin: 18 }
                 text: "Ctrl+←/→ категории  ·  Esc"
                 color: "#777777"
-                font.family: "SF Pro Rounded"
+                font.family: ShellTheme.fontFamily
                 font.pixelSize: 11
             }
 
@@ -284,7 +285,7 @@ PanelWindow {
                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                               leftMargin: 39; rightMargin: 11 }
                     color: "#ffffff"
-                    font.family: "SF Pro Rounded"
+                    font.family: ShellTheme.fontFamily
                     font.pixelSize: 14
                     selectByMouse: true
                     clip: true
@@ -450,7 +451,7 @@ PanelWindow {
                 text: picker.category === "recent" && searchInput.text === ""
                     ? "Пока нет недавних эмодзи" : "Ничего не найдено"
                 color: "#888888"
-                font.family: "SF Pro Rounded"
+                font.family: ShellTheme.fontFamily
                 font.pixelSize: 14
             }
 
@@ -466,7 +467,7 @@ PanelWindow {
                 }
                 color: "#777777"
                 elide: Text.ElideRight
-                font.family: "SF Pro Rounded"
+                font.family: ShellTheme.fontFamily
                 font.pixelSize: 11
             }
         }

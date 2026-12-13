@@ -8,6 +8,7 @@ import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Quickshell.Wayland
+import "theme"
 
 Rectangle {
     id: playerWidget
@@ -190,15 +191,15 @@ Rectangle {
             Column {
                 width: parent.width - 128 - 16; height: parent.height; spacing: 4
 
-                Text { text: playerWidget.trackTitle; color: "#ffffff"; font.bold: true; font.family: "SF Pro Rounded"; font.pixelSize: 16; elide: Text.ElideRight; width: parent.width }
-                Text { text: playerWidget.trackArtist; color: "#aaaaaa"; font.family: "SF Pro Rounded"; font.pixelSize: 14; elide: Text.ElideRight; width: parent.width }
+                Text { text: playerWidget.trackTitle; color: "#ffffff"; font.bold: true; font.family: ShellTheme.fontFamily; font.pixelSize: 16; elide: Text.ElideRight; width: parent.width }
+                Text { text: playerWidget.trackArtist; color: "#aaaaaa"; font.family: ShellTheme.fontFamily; font.pixelSize: 14; elide: Text.ElideRight; width: parent.width }
                 Item {
                     width: parent.width; height: 15
 
                     Text {
                         anchors { left: parent.left; right: playerSourceLabel.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: playerWidget.trackAlbum
-                        color: "#666666"; font.family: "SF Pro Rounded"; font.pixelSize: 12
+                        color: "#666666"; font.family: ShellTheme.fontFamily; font.pixelSize: 12
                         elide: Text.ElideRight
                     }
 
@@ -207,7 +208,7 @@ Rectangle {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         text: playerWidget.selectedPlayerLabel + (playerWidget.sourceMenuOpen ? "  ⌃" : "  ⌄")
                         color: playerWidget.sourceMenuOpen ? "#888888" : themeRoot.accentColor
-                        font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 12
+                        font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 12
 
                         Behavior on color { ColorAnimation { duration: 140 } }
 
@@ -225,7 +226,7 @@ Rectangle {
                 Row {
                     width: parent.width; spacing: 8
 
-                    Text { text: playerWidget.formatTime(playerWidget.trackPosition); color: "#aaaaaa"; font.family: "SF Pro Rounded"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: playerWidget.formatTime(playerWidget.trackPosition); color: "#aaaaaa"; font.family: ShellTheme.fontFamily; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
 
                     Rectangle {
                         width: parent.width - 64; height: 6; radius: 3; color: "#333333"
@@ -246,7 +247,7 @@ Rectangle {
                         }
                     }
 
-                    Text { text: playerWidget.formatTime(playerWidget.trackLength); color: "#aaaaaa"; font.family: "SF Pro Rounded"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: playerWidget.formatTime(playerWidget.trackLength); color: "#aaaaaa"; font.family: ShellTheme.fontFamily; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
                 }
 
                 Item { height: 0; width: 1 }
@@ -402,7 +403,7 @@ Rectangle {
                         anchors { left: parent.left; right: sourceIndicator.left; leftMargin: 10; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: parent.modelData.label
                         color: parent.modelData.id === playerWidget.selectedPlayer ? "#ffffff" : "#777777"
-                        font.family: "SF Pro Rounded"
+                        font.family: ShellTheme.fontFamily
                         font.bold: parent.modelData.id === playerWidget.selectedPlayer
                         font.pixelSize: 12
                         elide: Text.ElideRight

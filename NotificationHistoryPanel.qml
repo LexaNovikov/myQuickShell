@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "theme"
 
 Item {
     id: historyPanel
@@ -76,7 +77,7 @@ Item {
                 anchors.centerIn: parent
                 text: "Уведомления"
                 color: "#ffffff"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 18
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 18
             }
 
             Rectangle {
@@ -135,7 +136,7 @@ Item {
                     : (historyPanel.entries.length > 1
                         ? "Показать ещё · " + (historyPanel.entries.length - 1) : "Развернуть")
                 color: historyPanel.accentColor
-                font.family: "SF Pro Rounded"; font.pixelSize: 14
+                font.family: ShellTheme.fontFamily; font.pixelSize: 14
                 MouseArea {
                     anchors.fill: parent
                     enabled: !historyPanel.clearing
@@ -147,7 +148,7 @@ Item {
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 text: "Очистить"
                 color: historyPanel.accentColor
-                font.family: "SF Pro Rounded"; font.pixelSize: 14
+                font.family: ShellTheme.fontFamily; font.pixelSize: 14
                 MouseArea {
                     anchors.fill: parent
                     enabled: !historyPanel.clearing
@@ -214,13 +215,13 @@ Item {
                             textFormat: Text.PlainText
                             color: historyPanel.accentColor
                             elide: Text.ElideRight
-                            font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 12
+                            font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 12
                         }
                         Text {
                             anchors { right: parent.right; top: parent.top; rightMargin: 14; topMargin: 12 }
                             text: parent.modelData.time
                             color: "#999999"
-                            font.family: "SF Pro Rounded"; font.pixelSize: 12
+                            font.family: ShellTheme.fontFamily; font.pixelSize: 12
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; top: parent.top
@@ -229,7 +230,7 @@ Item {
                             textFormat: Text.PlainText
                             color: "#ffffff"
                             elide: Text.ElideRight
-                            font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 16
+                            font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 16
                         }
                         Text {
                             id: bodyText
@@ -241,7 +242,7 @@ Item {
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             maximumLineCount: historyPanel.expanded ? 2147483647 : 1
                             elide: historyPanel.expanded ? Text.ElideNone : Text.ElideRight
-                            font.family: "SF Pro Rounded"; font.pixelSize: 14
+                            font.family: ShellTheme.fontFamily; font.pixelSize: 14
                         }
                         TapHandler {
                             enabled: notificationCard.clickable
@@ -267,7 +268,7 @@ Item {
             visible: !historyPanel.embedded && historyPanel.entries.length === 0
             text: "Нет уведомлений"
             color: "#aaaaaa"
-            font.family: "SF Pro Rounded"; font.pixelSize: 14
+            font.family: ShellTheme.fontFamily; font.pixelSize: 14
         }
     }
 }

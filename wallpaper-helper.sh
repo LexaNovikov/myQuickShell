@@ -2,6 +2,16 @@
 set -euo pipefail
 
 wallpaper_dir() {
+    if [[ -n "${1:-}" ]]; then
+        case "$1" in
+            '~'|'$HOME') printf '%s\n' "$HOME" ;;
+            '~/'*|'$HOME/'*) printf '%s/%s\n' "$HOME" "${1#*/}" ;;
+            /*) printf '%s\n' "$1" ;;
+            *) return 2 ;;
+        esac
+        return
+    fi
+
     if [[ -n "${QS_WALLPAPER_DIR:-}" ]]; then
         printf '%s\n' "$QS_WALLPAPER_DIR"
         return
@@ -38,23 +48,37 @@ sync_greeter_wallpaper() (
         mv -fT -- "$temporary_wallpaper" "$shared_dir/wallpaper"
 )
 
-command_name="${1:-list}"
-directory="$(wallpaper_dir)"
+list_wallpapers() {
+    find -H "$1" -maxdepth 1 -type f \
+        \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+        "$2"
+}
 
-case "$command_name" in
+case "${1:-list}" in
     directory)
-        printf '%s\n' "$directory"
+        wallpaper_dir
         ;;
     list)
+        directory="$(wallpaper_dir)"
         [[ -d "$directory" ]] || exit 0
-        find "$directory" -maxdepth 1 -type f \
-            \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
-            -print | sort
+        list_wallpapers "$directory" -print | sort
+        ;;
+    catalog)
+        directory="$(wallpaper_dir "${2:-}")" || exit 2
+        if [[ ! -d "$directory" || ! -r "$directory" || ! -x "$directory" ]]; then
+            [[ -z "${2:-}" ]] || exit 2
+            printf '%s\0' "$directory"
+            exit 0
+        fi
+        directory="$(realpath -e -- "$directory")"
+        printf '%s\0' "$directory"
+        list_wallpapers "$directory" -print0 | sort -z
         ;;
     accent)
         wallpaper="${2:-}"
         [[ -n "$wallpaper" && -f "$wallpaper" ]] || exit 2
-        resolved_directory="$(realpath -e "$directory")"
+        directory="$(wallpaper_dir "${3:-}")"
+        resolved_directory="$(realpath -e -- "$directory")"
         resolved_wallpaper="$(realpath -e "$wallpaper")"
         [[ "$(dirname "$resolved_wallpaper")" == "$resolved_directory" ]] || exit 2
         command -v magick >/dev/null 2>&1 || exit 127
@@ -70,7 +94,8 @@ case "$command_name" in
         [[ -n "$wallpaper" ]] || { printf 'Wallpaper path is empty\n' >&2; exit 2; }
         [[ -f "$wallpaper" ]] || { printf 'Wallpaper does not exist\n' >&2; exit 2; }
 
-        resolved_directory="$(realpath -e "$directory")"
+        directory="$(wallpaper_dir "${4:-}")"
+        resolved_directory="$(realpath -e -- "$directory")"
         resolved_wallpaper="$(realpath -e "$wallpaper")"
         [[ "$(dirname "$resolved_wallpaper")" == "$resolved_directory" ]] || {
             printf 'Wallpaper is outside the configured directory\n' >&2
@@ -113,7 +138,7 @@ case "$command_name" in
         fi
         ;;
     *)
-        printf 'Usage: %s {directory|list|accent PATH|set PATH [OUTPUT]}\n' "$0" >&2
+        printf 'Usage: %s {directory|list|catalog [DIRECTORY]|accent PATH [DIRECTORY]|set PATH [OUTPUT] [DIRECTORY]}\n' "$0" >&2
         exit 2
         ;;
 esac

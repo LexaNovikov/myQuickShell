@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import "theme"
 
 FocusScope {
     id: editor
@@ -37,7 +38,7 @@ FocusScope {
         height: 34
         color: "#ffffff"
         placeholderTextColor: "#a0a0a0"
-        font.family: "SF Pro Rounded"; font.pixelSize: 14
+        font.family: ShellTheme.fontFamily; font.pixelSize: 14
         leftPadding: 10; rightPadding: 10
         selectByMouse: true
 
@@ -52,7 +53,7 @@ FocusScope {
     component EventButton: Button {
         id: button
         height: 30
-        font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 13
+        font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 13
 
         contentItem: Text {
             text: button.text
@@ -92,7 +93,7 @@ FocusScope {
                 spacing: 4
                 Text {
                     text: "From"; color: "#b0b0b0"
-                    font.family: "SF Pro Rounded"; font.pixelSize: 13
+                    font.family: ShellTheme.fontFamily; font.pixelSize: 13
                 }
                 EventField {
                     id: startField
@@ -109,7 +110,7 @@ FocusScope {
                 spacing: 4
                 Text {
                     text: "To"; color: "#b0b0b0"
-                    font.family: "SF Pro Rounded"; font.pixelSize: 13
+                    font.family: ShellTheme.fontFamily; font.pixelSize: 13
                 }
                 EventField {
                     id: endField
@@ -125,7 +126,7 @@ FocusScope {
         Text {
             visible: editor.endsNextDay
             text: "Ends next day"
-            color: "#b0b0b0"; font.family: "SF Pro Rounded"; font.pixelSize: 13
+            color: "#b0b0b0"; font.family: ShellTheme.fontFamily; font.pixelSize: 13
         }
     }
 

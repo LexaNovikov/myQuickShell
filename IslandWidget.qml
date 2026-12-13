@@ -8,6 +8,7 @@ import Quickshell.Services.Notifications
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import Quickshell.Wayland
+import "theme"
 
 Rectangle {
     id: island
@@ -581,7 +582,7 @@ Rectangle {
     Text {
         anchors.centerIn: parent
         color: "#ffffff"
-        font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 16
+        font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 16
 
         text: Qt.formatTime(island.now, "HH:mm")
         opacity: island.recordingPanelVisible || island.expanded
@@ -602,7 +603,7 @@ Rectangle {
             text: island.systemOsdTitle
             visible: island.systemOsdKind !== "language" && island.systemOsdKind !== "keylock"
             color: "#ffffff"
-            font.family: "SF Pro Rounded"
+            font.family: ShellTheme.fontFamily
             font.bold: true
             font.pixelSize: 14
         }
@@ -613,7 +614,7 @@ Rectangle {
             text: island.systemOsdMuted ? "Off" : island.systemOsdValue + "%"
             visible: island.systemOsdKind !== "language" && island.systemOsdKind !== "keylock"
             color: island.systemOsdMuted ? "#777777" : "#ffffff"
-            font.family: "SF Pro Rounded"
+            font.family: ShellTheme.fontFamily
             font.bold: true
             font.pixelSize: 13
         }
@@ -633,7 +634,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.family: "SF Pro Rounded"
+            font.family: ShellTheme.fontFamily
             font.bold: true
             font.pixelSize: 14
         }
@@ -732,7 +733,7 @@ Rectangle {
                 color: "#ffffff"
                 opacity: calendarGrid.opacity
                 elide: Text.ElideRight
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 18
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 18
             }
 
             Text {
@@ -740,7 +741,7 @@ Rectangle {
                 anchors { top: parent.top; right: parent.right; topMargin: 20; rightMargin: 21 }
                 text: Qt.formatTime(island.now, "HH:mm")
                 color: "#ffffff"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 18
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 18
             }
 
             Row {
@@ -758,7 +759,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: parent.modelData < 0 ? "‹" : "›"
                             color: "#ffffff"
-                            font.family: "SF Pro Rounded"; font.pixelSize: 29
+                            font.family: ShellTheme.fontFamily; font.pixelSize: 29
                         }
 
                         MouseArea {
@@ -783,7 +784,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData
                         color: "#6f6f6f"
-                        font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 15
+                        font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 15
                     }
                 }
             }
@@ -858,7 +859,7 @@ Rectangle {
                             color: calendarDay.modelData.isToday
                                    ? "#050505"
                                    : (calendarDay.modelData.inCurrentMonth ? "#ffffff" : "#686868")
-                            font.family: "SF Pro Rounded"
+                            font.family: ShellTheme.fontFamily
                             font.weight: Font.Medium
                             font.pixelSize: 16
                         }
@@ -895,7 +896,7 @@ Rectangle {
                 anchors { top: parent.top; left: parent.left; topMargin: 20; leftMargin: 21 }
                 text: island.calendarEditorOpen ? "New task" : (island.calendarError === "" ? "Tasks" : "Tasks · offline")
                 color: island.calendarEditorOpen || island.calendarError === "" ? "#ffffff" : "#f0c45e"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 18
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 18
             }
 
             Column {
@@ -958,13 +959,13 @@ Rectangle {
                             text: parent.modelData.title
                             elide: Text.ElideRight
                             color: "#ffffff"
-                            font.family: "SF Pro Rounded"; font.weight: Font.Medium; font.pixelSize: 14
+                            font.family: ShellTheme.fontFamily; font.weight: Font.Medium; font.pixelSize: 14
                         }
                         Text {
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 13 }
                             text: parent.modelData.time
                             color: "#ffffff"
-                            font.family: "SF Pro Rounded"; font.weight: Font.Medium; font.pixelSize: 14
+                            font.family: ShellTheme.fontFamily; font.weight: Font.Medium; font.pixelSize: 14
                         }
                     }
                 }
@@ -975,7 +976,7 @@ Rectangle {
                 visible: !island.calendarEditorOpen && island.calendarTasks.length === 0
                 text: island.calendarError === "" ? "No tasks" : "Calendar unavailable"
                 color: "#777777"
-                font.family: "SF Pro Rounded"; font.pixelSize: 14
+                font.family: ShellTheme.fontFamily; font.pixelSize: 14
             }
 
             Button {
@@ -984,7 +985,7 @@ Rectangle {
                 height: 28
                 visible: island.calendarConfigured && !island.calendarEditorOpen
                 text: "new task"
-                font.family: "SF Pro Rounded"; font.bold: true; font.pixelSize: 14
+                font.family: ShellTheme.fontFamily; font.bold: true; font.pixelSize: 14
                 onClicked: island.calendarEditorOpen = true
 
                 contentItem: Text {
