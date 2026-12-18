@@ -60,40 +60,29 @@ PanelWindow {
     }
 
     function loadEmojis() {
+        let ruByEmoji = ({})
         try {
-            const russian = JSON.parse(russianTags.text() || "{}")
-            const ruByEmoji = ({})
-            for (const key in russian) {
-                const item = russian[key]
-                if (item.emoji) ruByEmoji[item.emoji] = item.tags || []
-            }
+            ruByEmoji = JSON.parse(russianTags.text())
+        } catch (error) {
+            console.warn("Emoji picker: could not load Russian tags:", error)
+        }
+        try {
             const parsed = JSON.parse(emojiData.text())
             emojis = parsed.map(item => ({
                 emoji: item.emoji,
                 name: item.name,
                 category: item.category,
                 search: (item.name + " " + (item.keywords || []).join(" ")
-                    + " " + (ruByEmoji[item.emoji] || []).join(" ")).toLowerCase()
+                    + " " + (ruByEmoji[item.emoji] || []).join(" ")).toLowerCase().replace(/ё/g, "е")
             }))
             refresh()
         } catch (error) {
-            // Russian tags are optional; the bundled emoji list is sufficient.
-            try {
-                emojis = JSON.parse(emojiData.text()).map(item => ({
-                    emoji: item.emoji,
-                    name: item.name,
-                    category: item.category,
-                    search: (item.name + " " + (item.keywords || []).join(" ")).toLowerCase()
-                }))
-                refresh()
-            } catch (dataError) {
-                console.warn("Emoji picker: could not load emoji data:", dataError)
-            }
+            console.warn("Emoji picker: could not load emoji data:", error)
         }
     }
 
     function refresh() {
-        const query = searchInput.text.trim().toLowerCase()
+        const query = searchInput.text.trim().toLowerCase().replace(/ё/g, "е")
         const source = query ? emojis : category === "recent"
             ? recent.map(symbol => emojis.find(item => item.emoji === symbol)).filter(Boolean)
             : emojis
@@ -178,9 +167,9 @@ PanelWindow {
 
     FileView {
         id: russianTags
-        path: "/usr/share/smile/assets/emoji_locales/ru.json"
+        path: Quickshell.shellPath("assets/emoji-ru.json")
         blockLoading: true
-        printErrors: false
+        printErrors: true
     }
 
     FileView {

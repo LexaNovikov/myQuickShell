@@ -14,7 +14,7 @@
 - уведомления на пять секунд, действия уведомлений и inline reply;
 - звук уведомлений, режим «Не беспокоить» и история последних 50 уведомлений в панели настроек;
 - запись выбранной области экрана через `slurp` и `wf-recorder` по горячей клавише;
-- быстрое меню эмодзи с поиском и вставкой через `Mod+.` (в Niri); для русского поиска используются теги Smile, если он установлен;
+- быстрое меню эмодзи с поиском и вставкой через `Mod+.` (в Niri); русский словарь включён в конфигурацию, установка Smile не требуется;
 - системный OSD внутри динамического островка для громкости, mute, микрофона, яркости, смены раскладки Niri, Caps Lock и Num Lock;
 - ночной режим через `wlsunset`;
 - персонализация акцентного цвета, размытия и цвета фона островков, выбор обоев через `awww`;
@@ -32,6 +32,8 @@
 Пакеты перечислены в [`dependencies.txt`](dependencies.txt). Для ночного режима используется вложенный `bin/wlsunset` или установленный системный `wlsunset`. Экран блокировки полностью реализован в Quickshell.
 
 Список эмодзи включён в `assets/emoji.json` из Noctalia и распространяется по MIT; текст лицензии находится в `assets/emoji-LICENSE`. Для открытия меню из другого лаунчера используйте `quickshell ipc call emoji toggle`.
+
+Русские названия и ключевые слова в `assets/emoji-ru.json` взяты из Unicode CLDR: [annotations](https://github.com/unicode-org/cldr-json/blob/main/cldr-json/cldr-annotations-full/annotations/ru/annotations.json) и [annotationsDerived](https://github.com/unicode-org/cldr-json/blob/main/cldr-json/cldr-annotations-derived-full/annotationsDerived/ru/annotations.json). Словарь содержит записи для включённого списка эмодзи; при сопоставлении символов исключён селектор представления U+FE0F. Лицензия Unicode License V3 находится в `assets/emoji-ru-LICENSE`. Поиск работает без интернета, не различает регистр и буквы «е»/«ё».
 
 Меню предпочитает свободный шрифт [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) (MIT), установленный в `~/.local/share/fonts/FluentEmoji3D/FluentEmoji3D.ttf`. Цветная сборка взята из [emojifonts](https://github.com/iebb/emojifonts); лицензии лежат рядом со шрифтом. Если шрифта нет, используется Noto Color Emoji. Флаги всегда отображаются через Noto, поскольку в Fluent Emoji 3D нет флагов стран.
 
